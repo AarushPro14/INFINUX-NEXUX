@@ -27,6 +27,14 @@ The entry key is generated and stored locally as `NEXUX_ENTRY_SECRET`. It is not
 
 Set `APP_URL` to the deployed application origin so owner notification links point to the correct workspace.
 
+## Mobile, desktop, and browser use
+
+The responsive web app works in modern mobile and desktop browsers. It includes a web app manifest and Android app icons so supported browsers can install it as a standalone app (for example, Android's **Add to Home screen** or Chrome's **Install app** on desktop). Install prompts and menu wording depend on the browser. Deploy over HTTPS for production installation.
+
+### Android APK
+
+This app uses Next.js server routes and PostgreSQL, so its Android package opens the deployed web app; it cannot bundle the backend as a self-contained APK. The recommended wrapper is a Trusted Web Activity. See [`android/README.md`](android/README.md) for the APK build steps. The site serves Digital Asset Links at `/.well-known/assetlinks.json` after `ANDROID_SHA256_CERT_FINGERPRINTS` is configured in the production environment.
+
 ## Access model
 
 - Google OAuth and email/password create accounts with an unselected role.
