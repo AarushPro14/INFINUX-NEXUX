@@ -14,7 +14,8 @@ export function isOwnerEmail(email: string | null | undefined) {
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
-  session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
+  // Keep account sign-in aligned with the 30-day workspace entry cookie.
+  session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
   pages: { signIn: "/auth" },
   providers: [
     GoogleProvider({
