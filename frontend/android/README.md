@@ -5,11 +5,17 @@ The Android app opens the production site at <https://infinux-nexux.vercel.app> 
 ## Build the signed APK
 
 1. Deploy the current frontend so the production site serves `/manifest.webmanifest`, `/app-icon-192.png`, `/app-icon-512.png`, and `/.well-known/assetlinks.json`.
-2. Install Node.js 18+, JDK 17, and Android command-line tools (or Android Studio with its SDK).
+2. Install Node.js 18+, JDK 17, and Android command-line tools (or Android Studio with its SDK). Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the SDK directory and make sure `java` and `npx` are on `PATH`.
 3. From `frontend`, run the build script:
 
    ```powershell
    .\android\build-apk.ps1
+   ```
+
+   To package a different deployed site, pass its manifest URL:
+
+   ```powershell
+   .\android\build-apk.ps1 -ManifestUrl "https://your-domain.example/manifest.webmanifest"
    ```
 
    On the first run, Bubblewrap asks to confirm the app ID `com.aarushiinfotech.infinuxnexux`, app name `INFINUX NEXUX`, production origin, and create a signing key. Keep the keystore and passwords backed up securely. Never commit them. Bubblewrap writes `app-release-signed.apk` under `android/project`. The first build may download Android build tools and request license acceptance.

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "INFINUX NEXUX",
     short_name: "NEXUX",
     description: "A private business workspace by Aarushi Infotech.",
-    start_url: "/",
+    start_url: "/continue",
     scope: "/",
     display: "standalone",
     background_color: "#06090d",
