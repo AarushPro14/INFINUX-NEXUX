@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { hasEntryAccess } from "@/lib/gate";
 import { prisma } from "@/lib/prisma";
+import { createNotifications } from "@/lib/push-notifications";
 
 export async function POST(request: Request) {
   if (!(await hasEntryAccess())) return NextResponse.json({ error: "Workspace access required." }, { status: 403 });
@@ -45,5 +46,7 @@ export async function POST(request: Request) {
   const existing = await prisma.roleChangeRequest.findFirst({ where: { userId: user.id, status: "PENDING" }, select: { id: true } });
   if (existing) return NextResponse.json({ error: "You already have a role change request awaiting review." }, { status: 409 });
   const requestRecord = await prisma.roleChangeRequest.create({ data: { userId: user.id, companyId: user.companyId } });
+  const owners = await prisma.user.findMany({ where: { companyId: user.companyId, role: "OWNER", status: "ACTIVE" }, select: { id: true } });
+  await createNotifications(owners.map(owner => owner.id), { title: "Role change request", message: "A staff member requested Boss access.", href: "/admin#requests", category: "APPROVAL" });
   return NextResponse.json({ ok: true, requestId: requestRecord.id }, { status: 201 });
 }

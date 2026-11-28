@@ -5,6 +5,7 @@ import { hasEntryAccess } from "@/lib/gate";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { encryptCredential } from "@/lib/credential-vault";
+import { createUserNotification } from "@/lib/push-notifications";
 
 async function ownerContext() {
   if (!(await hasEntryAccess())) return null;
@@ -34,7 +35,7 @@ export async function PATCH(request: Request) {
   if (decision === "approve" && (infxName.length < 2 || infxName.length > 100 || !/^[A-Z0-9_-]{3,40}$/.test(staffId) || password.length < 10 || password.length > 128 || privateCode.length < 8 || privateCode.length > 128)) {
     return NextResponse.json({ error: "Assign an INFX name, a 3–40 character staff ID, a password (at least 10 characters), and a private code (at least 8 characters)." }, { status: 400 });
   }
-  const item = await prisma.accessRequest.findFirst({ where: { id, companyId: owner.companyId, status: "PENDING" } });
+  const item = await prisma.accessRequest.findFirst({ where: { id, companyId: owner.companyId, status: "PENDING" }, include: { user: { select: { name: true } } } });
   if (!item) return NextResponse.json({ error: "This request is no longer pending." }, { status: 404 });
   if (decision === "approve") {
     const duplicate = await prisma.staffCredential.findUnique({ where: { companyId_staffId: { companyId: owner.companyId, staffId } }, select: { id: true } });
@@ -50,5 +51,12 @@ export async function PATCH(request: Request) {
       prisma.user.update({ where: { id: item.userId }, data: { status: "NEW" } }),
     ]);
   }
+  await createUserNotification({
+    userId: item.userId,
+    title: decision === "approve" ? "Workspace access approved" : "Access request update",
+    message: decision === "approve" ? "Your staff access is approved. You can now open your dashboard." : "Your staff access request was not approved. You can submit a new request if needed.",
+    href: decision === "approve" ? "/dashboard" : "/staff-request",
+    category: "APPROVAL",
+  });
   return NextResponse.json({ ok: true });
 }

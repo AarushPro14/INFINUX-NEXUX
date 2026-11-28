@@ -27,6 +27,12 @@ The entry key is generated and stored locally as `NEXUX_ENTRY_SECRET`. It is not
 
 Set `APP_URL` to the deployed application origin so owner notification links point to the correct workspace.
 
+### App push notifications
+
+The APK is a Trusted Web Activity, so Android push is delivered through the website's service worker and Web Push. Generate a VAPID key pair from `frontend` with `npx web-push generate-vapid-keys`. Set the public key as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, the private key as `VAPID_PRIVATE_KEY`, and an owner contact such as `mailto:admin@example.com` as `VAPID_SUBJECT` in local and production server environments. Keep the private key server-only. Deploy the site and the latest database migrations, open NEXUX in the APK, then choose **Notifications → Enable** and allow Android notifications.
+
+Push alerts cover work messages, access and role approvals, work-session invitations, and attendance or holiday updates. Notification settings let each account control message, approval, and update alerts, plus lock-screen previews. Message notifications have a **Reply** action that opens the matching conversation with the original message quoted and the composer ready. Android Trusted Web Activity notifications do not support inline text entry, so the reply is sent from the opened conversation.
+
 ## Mobile, desktop, and browser use
 
 The responsive web app works in modern mobile and desktop browsers. It includes a web app manifest and Android app icons so supported browsers can install it as a standalone app (for example, Android's **Add to Home screen** or Chrome's **Install app** on desktop). Install prompts and menu wording depend on the browser. Deploy over HTTPS for production installation.

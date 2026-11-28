@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { hasEntryAccess } from "@/lib/gate";
 import { prisma } from "@/lib/prisma";
 import { hasMailConfiguration, sendStaffAccessRequestEmail } from "@/lib/notifications";
+import { createNotifications } from "@/lib/push-notifications";
 
 export async function POST(request: Request) {
   if (!(await hasEntryAccess())) return NextResponse.json({ error: "Workspace access required." }, { status: 403 });
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
       return tx.accessRequest.create({ data: { userId: session.user.id, companyId: company.id, requesterName, requesterEmail, contactNumber, whatsappNumber, message } });
     });
     requestId = created.id;
+    const owners = await prisma.user.findMany({ where: { companyId: company.id, role: "OWNER", status: "ACTIVE" }, select: { id: true } });
+    await createNotifications(owners.map(owner => owner.id), { title: "New staff access request", message: `${requesterName} requested access to ${company.name}.`, href: "/admin#requests", category: "APPROVAL" });
   } else {
     await prisma.accessRequest.update({ where: { id: existing.id }, data: { requesterName, requesterEmail, contactNumber, whatsappNumber, message } });
   }

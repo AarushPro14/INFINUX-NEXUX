@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { hasEntryAccess } from "@/lib/gate";
 import { prisma } from "@/lib/prisma";
+import { createUserNotification } from "@/lib/push-notifications";
 
 async function ownerContext() {
   if (!(await hasEntryAccess())) return null;
@@ -44,5 +45,12 @@ export async function PATCH(request: Request) {
   } else {
     await prisma.roleChangeRequest.update({ where: { id }, data: { status: "REJECTED", reviewedAt: new Date(), reviewedBy: owner.id } });
   }
+  await createUserNotification({
+    userId: pending.user.id,
+    title: decision === "approve" ? "Role change approved" : "Role change update",
+    message: decision === "approve" ? "Your Boss role request was approved." : "Your Boss role request was not approved.",
+    href: decision === "approve" ? "/continue" : "/dashboard",
+    category: "APPROVAL",
+  });
   return NextResponse.json({ ok: true });
 }

@@ -89,8 +89,12 @@ model WorkMessage {
   authorName String
   body      String   @db.Text
   kind      String   @default("TEXT")
+  replyToId String?
+  replyTo   WorkMessage? @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   WorkMessage[] @relation("MessageReplies")
   createdAt DateTime @default(now())
   @@index([sessionId, createdAt])
+  @@index([replyToId])
 }
 
 model WorkQuickReply {
@@ -120,6 +124,8 @@ model User {
   workMemberships    WorkSessionMember[]
   workQuickReply     WorkQuickReply?
   attendanceRecords  AttendanceRecord[]
+  notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
   accounts           Account[]
   sessions           Session[]
 
@@ -153,6 +159,37 @@ model AttendanceHoliday {
   createdAt DateTime @default(now())
   @@unique([companyId, date])
   @@index([companyId, date])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  href      String?
+  category  String   @default("GENERAL")
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model PushSubscription {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint         String   @unique
+  p256dh           String
+  auth             String
+  messagesEnabled  Boolean  @default(true)
+  approvalsEnabled Boolean  @default(true)
+  updatesEnabled   Boolean  @default(true)
+  showPreview      Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Account {

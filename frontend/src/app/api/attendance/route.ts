@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceUser } from "@/lib/server-session";
+import { createNotifications } from "@/lib/push-notifications";
 
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 function monthRange(value: string | null) {
@@ -51,6 +52,8 @@ export async function POST(request: Request) {
   if (holiday) return fail("Today is a company holiday. Attendance is unavailable.");
   try {
     const record = await prisma.attendanceRecord.create({ data: { companyId: user.companyId, userId: user.id, date: dateValue, status: body.status } });
+    const owners = await prisma.user.findMany({ where: { companyId: user.companyId, role: "OWNER", status: "ACTIVE" }, select: { id: true } });
+    await createNotifications(owners.map(owner => owner.id), { title: "Attendance submitted", message: `${user.name ?? user.email} marked ${body.status === "PRESENT" ? "present" : "absent"} for today.`, href: "/admin#attendance", category: "UPDATE" });
     return NextResponse.json({ record: { id: record.id, date, status: record.status } }, { status: 201 });
   } catch (error) {
     if ((error as { code?: string })?.code === "P2002") return fail("Attendance has already been submitted for today and cannot be changed.", 409);
@@ -69,6 +72,8 @@ export async function PUT(request: Request) {
   if (dayDate(date).getUTCDay() === 0) return fail("Sundays are already holidays.");
   try {
     const holiday = await prisma.attendanceHoliday.create({ data: { companyId: user.companyId, date: dayDate(date), name: name || "Company holiday" } });
+    const staff = await prisma.user.findMany({ where: { companyId: user.companyId, role: "STAFF", status: "ACTIVE" }, select: { id: true } });
+    await createNotifications(staff.map(member => member.id), { title: "Company holiday added", message: `${holiday.name} is scheduled for ${date}.`, href: "/dashboard", category: "UPDATE" });
     return NextResponse.json({ holiday: { id: holiday.id, date, name: holiday.name } }, { status: 201 });
   } catch (error) {
     if ((error as { code?: string })?.code === "P2002") return fail("A holiday is already set for that date.", 409);
