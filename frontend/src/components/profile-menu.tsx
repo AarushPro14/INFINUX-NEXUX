@@ -23,6 +23,7 @@ export default function ProfileMenu({ name, email, image }: { name?: string | nu
 
   async function logout() {
     setOpen(false);
+    window.WebToApk?.setOneSignalUser?.("");
     await fetch("/api/entry", { method: "DELETE" });
     await signOut({ callbackUrl: "/", redirect: true });
   }

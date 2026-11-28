@@ -13,6 +13,7 @@ export function NotificationBell() {
   const [unread, setUnread] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [pushReady, setPushReady] = useState(false);
+  const [nativePushReady, setNativePushReady] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
   const [pushPrefs, setPushPrefs] = useState<PushPrefs>({ messagesEnabled: true, approvalsEnabled: true, updatesEnabled: true, showPreview: true });
@@ -38,6 +39,7 @@ export function NotificationBell() {
         if (!response.ok) return;
         const data = await response.json();
         setPushReady(Boolean(data.configured));
+        setNativePushReady(Boolean(data.nativeConfigured));
         setPushPublicKey(data.publicKey);
         setPushPrefs(data.preferences);
         const subscription = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -92,7 +94,7 @@ export function NotificationBell() {
     </button>
     {open && <section className="notification-popover" aria-label="Notifications">
       <header><div><strong>Notifications</strong><span>{unread ? `${unread} unread` : "You’re all caught up"}</span></div><div className="notification-actions">{unread > 0 && <button type="button" onClick={() => void markRead()} aria-label="Mark all as read" title="Mark all as read"><CheckCheck size={15}/></button>}<button type="button" onClick={() => setOpen(false)} aria-label="Close notifications"><X size={15}/></button></div></header>
-      <div className="push-settings"><div className="push-settings-top"><strong>Phone notifications</strong>{pushReady ? <button type="button" disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>{pushBusy ? "Working…" : pushEnabled ? "Turn off" : "Enable"}</button> : <small>Setup required</small>}</div>{pushError && <p role="status">{pushError}</p>}{pushReady && pushEnabled && <div className="push-pref-grid">{([["messagesEnabled", "Messages"], ["approvalsEnabled", "Approvals"], ["updatesEnabled", "Workspace updates"], ["showPreview", "Show message previews"]] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={pushPrefs[field]} onChange={event => void updatePushPreference(field, event.target.checked)}/>{label}</label>)}</div>}{!pushReady && <p>Configure VAPID keys on the server to send push alerts to the APK.</p>}</div>
+      <div className="push-settings"><div className="push-settings-top"><strong>Phone notifications</strong>{pushReady ? <button type="button" disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>{pushBusy ? "Working…" : pushEnabled ? "Turn off web alerts" : "Enable web alerts"}</button> : <small>{nativePushReady ? "Native APK push configured" : "Setup required"}</small>}</div>{pushError && <p role="status">{pushError}</p>}{pushReady && pushEnabled && <div className="push-pref-grid">{([["messagesEnabled", "Messages"], ["approvalsEnabled", "Approvals"], ["updatesEnabled", "Workspace updates"], ["showPreview", "Show message previews"]] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={pushPrefs[field]} onChange={event => void updatePushPreference(field, event.target.checked)}/>{label}</label>)}</div>}{!pushReady && nativePushReady && <p>Native alerts are controlled by Android’s notification permission for this app.</p>}{!pushReady && !nativePushReady && <p>Configure VAPID or OneSignal keys on the server to send phone alerts.</p>}</div>
       <div className="notification-list">{items.length ? items.map(item => <a key={item.id} href={item.href ?? undefined} className={`notification-item ${item.readAt ? "" : "unread"}`} onClick={() => { if (!item.readAt) void markRead(item.id); setOpen(false); }}>
         <span className="notification-dot"/><span><strong>{item.title}</strong><small>{item.message}</small><time>{new Date(item.createdAt).toLocaleString()}</time></span>
       </a>) : <p className="notification-empty">{loaded ? "No notifications yet." : "Loading notifications…"}</p>}</div>

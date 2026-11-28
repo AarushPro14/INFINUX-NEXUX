@@ -19,6 +19,7 @@ export async function GET() {
   return NextResponse.json({
     publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null,
     configured: Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT),
+    nativeConfigured: Boolean(process.env.ONESIGNAL_APP_ID && process.env.ONESIGNAL_REST_API_KEY),
     enabled: subscriptions.length > 0,
     preferences: subscriptions[0] ?? { messagesEnabled: true, approvalsEnabled: true, updatesEnabled: true, showPreview: true },
   });
