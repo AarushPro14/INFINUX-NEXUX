@@ -4,12 +4,28 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
-  throw "Java was not found. Install JDK 17 and add its bin directory to PATH."
+if (-not ($env:ANDROID_HOME -or $env:ANDROID_SDK_ROOT)) {
+  $defaultSdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+  if (Test-Path -LiteralPath $defaultSdk) {
+    $env:ANDROID_HOME = $defaultSdk
+    $env:ANDROID_SDK_ROOT = $defaultSdk
+  } else {
+    throw "Android SDK was not found. Set ANDROID_HOME or ANDROID_SDK_ROOT after installing Android command-line tools."
+  }
 }
 
-if (-not ($env:ANDROID_HOME -or $env:ANDROID_SDK_ROOT)) {
-  throw "Android SDK was not found. Set ANDROID_HOME or ANDROID_SDK_ROOT after installing Android command-line tools."
+$javaCommand = Get-Command java -ErrorAction SilentlyContinue
+if (-not $javaCommand -and $env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"))) {
+  $env:PATH = "$(Join-Path $env:JAVA_HOME 'bin');$env:PATH"
+  $javaCommand = Get-Command java -ErrorAction SilentlyContinue
+}
+if (-not $javaCommand) {
+  throw "Java was not found. Install JDK 17 and add its bin directory to PATH, or set JAVA_HOME to its installation directory. Android Studio's bundled runtime may be a different version."
+}
+
+$javaVersion = (& $env:ComSpec /c "java -version 2>&1" | Select-Object -First 1)
+if ($javaVersion -notmatch 'version "17(?:\.|"|\+)') {
+  throw "JDK 17 is required for this build. Detected: $javaVersion. Install JDK 17 and set JAVA_HOME to its installation directory."
 }
 
 if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {

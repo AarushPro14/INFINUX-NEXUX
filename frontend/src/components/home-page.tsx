@@ -12,7 +12,7 @@ import {
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen overflow-hidden bg-[#050608] text-white">
+    <main className="landing-page min-h-screen overflow-hidden bg-[#050608] text-white">
       {/* Background */}
       <div className="pointer-events-none fixed inset-0">
         <div className="absolute left-1/2 top-[-300px] h-[700px] w-[700px] -translate-x-1/2 rounded-full bg-cyan-400/[0.06] blur-[160px]" />
@@ -30,7 +30,7 @@ export default function HomePage() {
       </div>
 
       {/* Intro animation */}
-      <section className="relative flex min-h-screen items-center justify-center px-6">
+      <section className="landing-hero relative flex min-h-screen items-center justify-center px-6 py-8">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -42,7 +42,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3, duration: 0.8 }}
           >
-            <div className="mx-auto mb-7 flex h-32 w-32 items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04] shadow-2xl sm:h-40 sm:w-40">
+            <div className="landing-logo mx-auto mb-7 flex h-32 w-32 items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04] shadow-2xl sm:h-40 sm:w-40">
               <Image src="/infinux-nexux-official.png" alt="INFINUX NEXUX official logo" width={320} height={320} priority className="h-full w-full object-contain" />
             </div>
 

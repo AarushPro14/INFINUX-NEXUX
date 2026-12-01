@@ -5,12 +5,14 @@ The Android app opens the production site at <https://infinux-nexux.vercel.app> 
 ## Build the signed APK
 
 1. Deploy the current frontend so the production site serves `/manifest.webmanifest`, `/app-icon-192.png`, `/app-icon-512.png`, and `/.well-known/assetlinks.json`.
-2. Install Node.js 18+, JDK 17, and Android command-line tools (or Android Studio with its SDK). Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the SDK directory and make sure `java` and `npx` are on `PATH`.
+2. Install Node.js 18+ and JDK 17. Android Studio can provide the Android SDK; the build script automatically detects the usual Windows SDK location (`%LOCALAPPDATA%\Android\Sdk`). It also accepts `ANDROID_HOME` or `ANDROID_SDK_ROOT`. Set `JAVA_HOME` to the JDK 17 installation (Android Studio's bundled runtime can be a different Java version) and make sure `npx` is on `PATH`.
 3. From `frontend`, run the build script:
 
    ```powershell
    .\android\build-apk.ps1
    ```
+
+   The script creates the Bubblewrap Android project at `android/project`. Open that folder in Android Studio (**File → Open**) to inspect or run it on an emulator/device. Use JDK 17 for the Gradle JDK in Android Studio settings.
 
    To package a different deployed site, pass its manifest URL:
 
