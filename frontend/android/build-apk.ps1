@@ -14,6 +14,36 @@ if (-not ($env:ANDROID_HOME -or $env:ANDROID_SDK_ROOT)) {
   }
 }
 
+# Bubblewrap may use its own SDK while Windows still has Android Studio's SDK
+# in ANDROID_SDK_ROOT. Gradle rejects conflicting SDK locations, so use the
+# SDK configured for Bubblewrap consistently for both variables.
+$bubblewrapConfigPath = Join-Path $env:USERPROFILE ".bubblewrap\config.json"
+if (Test-Path -LiteralPath $bubblewrapConfigPath) {
+  $bubblewrapConfig = Get-Content -LiteralPath $bubblewrapConfigPath -Raw | ConvertFrom-Json
+  if ($bubblewrapConfig.androidSdkPath -and (Test-Path -LiteralPath $bubblewrapConfig.androidSdkPath)) {
+    $env:ANDROID_HOME = $bubblewrapConfig.androidSdkPath
+    $env:ANDROID_SDK_ROOT = $bubblewrapConfig.androidSdkPath
+  }
+
+  # Bubblewrap invokes apksigner through a shell; a JDK path under Program
+  # Files gets split at the space. Give it a no-space junction to the same JDK.
+  if ($bubblewrapConfig.jdkPath -and $bubblewrapConfig.jdkPath -match '\s') {
+    $jdkAliasPath = Join-Path $env:USERPROFILE ".bubblewrap\jdk17"
+    if (-not (Test-Path -LiteralPath $jdkAliasPath)) {
+      New-Item -ItemType Junction -Path $jdkAliasPath -Target $bubblewrapConfig.jdkPath | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $jdkAliasPath "bin\java.exe"))) {
+      throw "The no-space JDK junction is invalid: $jdkAliasPath"
+    }
+    $bubblewrapConfig.jdkPath = $jdkAliasPath
+    $configJson = ConvertTo-Json -InputObject $bubblewrapConfig -Depth 10
+    [System.IO.File]::WriteAllText($bubblewrapConfigPath, $configJson, [System.Text.UTF8Encoding]::new($false))
+  }
+}
+
+if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT }
+if (-not $env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME }
+
 $javaCommand = Get-Command java -ErrorAction SilentlyContinue
 if (-not $javaCommand -and $env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"))) {
   $env:PATH = "$(Join-Path $env:JAVA_HOME 'bin');$env:PATH"
@@ -36,7 +66,7 @@ $projectDirectory = Join-Path $PSScriptRoot "project"
 $twaManifestPath = Join-Path $projectDirectory "twa-manifest.json"
 
 try {
-  $webManifest = Invoke-WebRequest -Uri $ManifestUrl -TimeoutSec 30
+  $webManifest = Invoke-WebRequest -Uri $ManifestUrl -TimeoutSec 30 -UseBasicParsing
 } catch {
   throw "The web manifest is not available at $ManifestUrl. Deploy the frontend or pass a reachable manifest URL."
 }

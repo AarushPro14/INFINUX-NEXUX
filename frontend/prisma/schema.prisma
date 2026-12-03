@@ -92,9 +92,23 @@ model WorkMessage {
   replyToId String?
   replyTo   WorkMessage? @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies   WorkMessage[] @relation("MessageReplies")
+  receipts  WorkMessageReceipt[]
+  notifications Notification[]
   createdAt DateTime @default(now())
   @@index([sessionId, createdAt])
   @@index([replyToId])
+}
+
+model WorkMessageReceipt {
+  messageId   String
+  message     WorkMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveredAt DateTime?
+  readAt      DateTime?
+
+  @@id([messageId, userId])
+  @@index([userId, readAt])
 }
 
 model WorkQuickReply {
@@ -122,6 +136,7 @@ model User {
   roleChangeRequests RoleChangeRequest[]
   staffCredential    StaffCredential?
   workMemberships    WorkSessionMember[]
+  workMessageReceipts WorkMessageReceipt[]
   workQuickReply     WorkQuickReply?
   attendanceRecords  AttendanceRecord[]
   notifications      Notification[]
@@ -169,10 +184,13 @@ model Notification {
   message   String
   href      String?
   category  String   @default("GENERAL")
+  workMessageId String?
+  workMessage WorkMessage? @relation(fields: [workMessageId], references: [id], onDelete: SetNull)
   readAt    DateTime?
   createdAt DateTime @default(now())
 
   @@index([userId, readAt, createdAt])
+  @@index([workMessageId])
 }
 
 model PushSubscription {

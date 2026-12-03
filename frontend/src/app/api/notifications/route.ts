@@ -26,9 +26,18 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => ({}));
   const readAt = new Date();
   if (body.all === true) {
-    await prisma.notification.updateMany({ where: { userId, readAt: null }, data: { readAt } });
+    const unread = await prisma.notification.findMany({ where: { userId, readAt: null }, select: { workMessageId: true } });
+    const messageIds = [...new Set(unread.map(item => item.workMessageId).filter((id): id is string => Boolean(id)))];
+    await prisma.$transaction([
+      prisma.notification.updateMany({ where: { userId, readAt: null }, data: { readAt } }),
+      ...(messageIds.length ? [prisma.workMessageReceipt.updateMany({ where: { userId, messageId: { in: messageIds }, readAt: null }, data: { readAt } })] : []),
+    ]);
   } else if (typeof body.id === "string") {
-    await prisma.notification.updateMany({ where: { id: body.id, userId, readAt: null }, data: { readAt } });
+    const notification = await prisma.notification.findFirst({ where: { id: body.id, userId }, select: { workMessageId: true } });
+    await prisma.$transaction([
+      prisma.notification.updateMany({ where: { id: body.id, userId, readAt: null }, data: { readAt } }),
+      ...(notification?.workMessageId ? [prisma.workMessageReceipt.updateMany({ where: { userId, messageId: notification.workMessageId, readAt: null }, data: { readAt } })] : []),
+    ]);
   } else {
     return NextResponse.json({ error: "Choose a notification to mark as read." }, { status: 400 });
   }

@@ -18,7 +18,9 @@ export async function GET() {
   const subscriptions = await prisma.pushSubscription.findMany({ where: { userId }, orderBy: { updatedAt: "desc" }, select: { messagesEnabled: true, approvalsEnabled: true, updatesEnabled: true, showPreview: true } });
   return NextResponse.json({
     publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null,
+    oneSignalAppId: process.env.ONESIGNAL_APP_ID ?? null,
     configured: Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT),
+    webConfigured: Boolean(process.env.ONESIGNAL_APP_ID),
     nativeConfigured: Boolean(process.env.ONESIGNAL_APP_ID && process.env.ONESIGNAL_REST_API_KEY),
     enabled: subscriptions.length > 0,
     preferences: subscriptions[0] ?? { messagesEnabled: true, approvalsEnabled: true, updatesEnabled: true, showPreview: true },

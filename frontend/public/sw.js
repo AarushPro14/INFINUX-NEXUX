@@ -23,6 +23,14 @@ self.addEventListener("notificationclick", event => {
   }
   const destination = href.href;
   event.waitUntil((async () => {
+    if (event.notification.data?.notificationId) {
+      await fetch("/api/notifications", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: event.notification.data.notificationId }),
+      }).catch(() => undefined);
+    }
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
       if (new URL(client.url).origin === self.location.origin && "navigate" in client) {

@@ -33,6 +33,8 @@ The APK is a Trusted Web Activity, so Android push is delivered through the webs
 
 Push alerts cover work messages, access and role approvals, work-session invitations, and attendance or holiday updates. Notification settings let each account control message, approval, and update alerts, plus lock-screen previews. Message notifications have a **Reply** action that opens the matching conversation with the original message quoted and the composer ready. Android Trusted Web Activity notifications do not support inline text entry, so the reply is sent from the opened conversation.
 
+For browser push in Safari, Chrome, Firefox, and Edge, enable the Web platform for the exact deployed origin in OneSignal (Settings > Push & in-app setup > Web). The app loads the OneSignal Web SDK and its worker from `/onesignal/`; OneSignal manages browser VAPID keys for that channel. iPhone and iPad require iOS 16.4+ and the site added to the Home Screen. The independent direct Web Push option still uses the VAPID variables above.
+
 For native APK pushes built with FreeWebToAPK/OneSignal, set `ONESIGNAL_APP_ID` and the private `ONESIGNAL_REST_API_KEY` in the production server environment. Copy the REST key from OneSignal **Settings → API keys and IDs**; never expose it in browser code or chat. The APK bridge associates the signed-in NEXUX account ID with OneSignal, and the server targets that ID for message and workflow alerts. Rebuild and install the APK after enabling OneSignal in its build settings, then open it and allow notifications. OneSignal buttons include **Reply** for messages; tapping it opens the associated conversation's reply composer.
 
 ## Mobile, desktop, and browser use

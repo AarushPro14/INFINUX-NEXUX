@@ -4,11 +4,11 @@ import { prisma } from "@/lib/prisma";
 export type NotificationCategory = "MESSAGE" | "APPROVAL" | "UPDATE" | "GENERAL";
 
 export async function createUserNotification(input: {
-  userId: string; title: string; message: string; href?: string; category?: NotificationCategory; replyToId?: string;
+  userId: string; title: string; message: string; href?: string; category?: NotificationCategory; replyToId?: string; workMessageId?: string;
 }) {
   const category = input.category ?? "GENERAL";
-  const { replyToId, ...notificationData } = input;
-  const notification = await prisma.notification.create({ data: { ...notificationData, category } });
+  const { replyToId, workMessageId, ...notificationData } = input;
+  const notification = await prisma.notification.create({ data: { ...notificationData, category, workMessageId } });
   await sendPushToUser(input.userId, {
     title: input.title,
     body: input.message,
@@ -21,13 +21,13 @@ export async function createUserNotification(input: {
 }
 
 export async function createNotifications(userIds: string[], input: {
-  title: string; message: string; href?: string; category?: NotificationCategory; replyToId?: string;
+  title: string; message: string; href?: string; category?: NotificationCategory; replyToId?: string; workMessageId?: string;
 }) {
   const uniqueIds = [...new Set(userIds)];
   if (!uniqueIds.length) return;
   const category = input.category ?? "GENERAL";
-  const { replyToId, ...notificationData } = input;
-  await prisma.notification.createMany({ data: uniqueIds.map(userId => ({ userId, ...notificationData, category })) });
+  const { replyToId, workMessageId, ...notificationData } = input;
+  await prisma.notification.createMany({ data: uniqueIds.map(userId => ({ userId, ...notificationData, category, workMessageId })) });
   await Promise.allSettled(uniqueIds.map(userId => sendPushToUser(userId, {
     title: input.title, body: input.message, href: input.href ?? "/continue", category, replyToId,
   })));

@@ -12,10 +12,30 @@ async function activeUser() {
 }
 function fail(error: string, status = 400) { return NextResponse.json({ error }, { status }); }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await activeUser();
   if (!user) return fail("Active workspace access required.", 403);
+  const readSessionId = new URL(request.url).searchParams.get("readSessionId");
   const workspaces = await prisma.workWorkspace.findMany({ where: { companyId: user.companyId! }, include: { sessions: { where: user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }, include: { members: { include: { user: { select: { id: true, name: true } } } }, messages: { orderBy: { createdAt: "desc" }, take: 50, include: { replyTo: { select: { id: true, authorName: true, body: true } } } } }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } });
+  const messageRefs = workspaces.flatMap(workspace => workspace.sessions.flatMap(session => session.messages.map(message => ({ id: message.id, sessionId: session.id }))));
+  const messageIds = messageRefs.map(message => message.id);
+  const now = new Date();
+  if (messageIds.length) {
+    await prisma.workMessageReceipt.updateMany({ where: { userId: user.id, messageId: { in: messageIds }, deliveredAt: null }, data: { deliveredAt: now } });
+    if (readSessionId && workspaces.some(workspace => workspace.sessions.some(session => session.id === readSessionId))) {
+      const visibleMessageIds = messageRefs.filter(message => message.sessionId === readSessionId).map(message => message.id);
+      if (visibleMessageIds.length) await prisma.workMessageReceipt.updateMany({ where: { userId: user.id, messageId: { in: visibleMessageIds }, readAt: null }, data: { readAt: now } });
+    }
+  }
+  const receipts = messageIds.length ? await prisma.workMessageReceipt.findMany({ where: { messageId: { in: messageIds } }, select: { messageId: true, userId: true, deliveredAt: true, readAt: true } }) : [];
+  const receiptsByMessage = new Map<string, { recipientCount: number; deliveredCount: number; readCount: number }>();
+  for (const receipt of receipts) {
+    const counts = receiptsByMessage.get(receipt.messageId) ?? { recipientCount: 0, deliveredCount: 0, readCount: 0 };
+    counts.recipientCount++;
+    if (receipt.deliveredAt) counts.deliveredCount++;
+    if (receipt.readAt) counts.readCount++;
+    receiptsByMessage.set(receipt.messageId, counts);
+  }
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const bucket = process.env.WORK_ATTACHMENTS_BUCKET || "work-attachments";
@@ -42,6 +62,7 @@ export async function GET() {
         kind: message.kind,
         replyTo: message.replyTo,
         createdAt: message.createdAt,
+        ...(message.authorId === user.id ? receiptsByMessage.get(message.id) ?? { recipientCount: 0, deliveredCount: 0, readCount: 0 } : {}),
       })));
       return { id: session.id, name: session.name, members: session.members.map(member => ({ id: member.user.id, name: member.user.name })), messages };
     }));
@@ -96,8 +117,9 @@ export async function PUT(request: Request) {
   }
   const message = await prisma.workMessage.create({ data: { sessionId, authorId: user.id, authorName: user.name ?? "Team member", body: text, kind, replyToId }, include: { replyTo: { select: { id: true, authorName: true, body: true } } } });
   const recipientIds = session.members.map(member => member.userId).filter(id => id !== user.id);
+  if (recipientIds.length) await prisma.workMessageReceipt.createMany({ data: recipientIds.map(userId => ({ messageId: message.id, userId })) });
   const snippet = kind === "TEXT" ? text : kind === "AUDIO" ? "Sent a voice message" : kind === "FILE" ? "Shared an attachment" : "Sent a message";
-  await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: `/work?sessionId=${encodeURIComponent(session.id)}`, category: "MESSAGE", replyToId: message.id });
+  await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: `/work?sessionId=${encodeURIComponent(session.id)}`, category: "MESSAGE", replyToId: message.id, workMessageId: message.id });
   return NextResponse.json({ message }, { status: 201 });
 }
 
