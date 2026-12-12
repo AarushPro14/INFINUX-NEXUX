@@ -3,10 +3,11 @@
 import { FormEvent, useState } from "react";
 import { Check, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 
 const MAX_IMAGE_BYTES = 41_943_040;
 
-export default function ProfileSettingsForm({ initialName, initialImage }: { initialName: string; initialImage: string }) {
+export default function ProfileSettingsForm({ initialName, initialImage, canConnectDrive }: { initialName: string; initialImage: string; canConnectDrive: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [image, setImage] = useState(initialImage);
@@ -47,9 +48,11 @@ export default function ProfileSettingsForm({ initialName, initialImage }: { ini
     {error && <div className="error-banner" role="alert">{error}</div>}
     {notice && <div className="success-banner" role="status"><Check size={14}/> {notice}</div>}
     <label htmlFor="profile-photo">Profile picture · maximum 40 MiB</label>
+    <small>Profile photos are saved in your organization’s Google Drive account.</small>
     <input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={upload} disabled={uploading} />
     {image && <img src={image} alt="Profile picture preview" width={96} height={96} style={{ borderRadius: "50%", objectFit: "cover", border: "1px solid var(--line)" }} />}
     {uploading && <small>Uploading photo…</small>}
+    {canConnectDrive && <button type="button" className="secondary-button" style={{ width: "fit-content" }} onClick={() => void signIn("google", { callbackUrl: "/profile" })}>Connect organization Google Drive</button>}
     <label htmlFor="profile-name">Display name</label>
     <input id="profile-name" required minLength={2} maxLength={100} value={name} onChange={event => { setName(event.target.value); setNotice(""); }} autoComplete="name" />
     <button className="primary-button" disabled={busy}><Save size={15}/>{busy ? "Saving…" : "Save profile"}</button>

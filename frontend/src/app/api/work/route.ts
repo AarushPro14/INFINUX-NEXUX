@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceUser } from "@/lib/server-session";
 import { createNotifications } from "@/lib/push-notifications";
+import { syncWorkSessionToDrive } from "@/lib/sync-work-drive";
 
 async function activeUser() {
   const session = await requireWorkspaceUser();
@@ -36,29 +37,13 @@ export async function GET(request: Request) {
     if (receipt.readAt) counts.readCount++;
     receiptsByMessage.set(receipt.messageId, counts);
   }
-  const baseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = process.env.WORK_ATTACHMENTS_BUCKET || "work-attachments";
-  const signedBody = async (body: string) => {
-    try {
-      const metadata = JSON.parse(body) as { path?: string; name?: string; mimeType?: string; size?: number; url?: string };
-      if (!metadata.path || !baseUrl || !serviceKey) return body;
-      const response = await fetch(`${baseUrl}/storage/v1/object/sign/${encodeURIComponent(bucket)}/${metadata.path.split("/").map(encodeURIComponent).join("/")}`, {
-        method: "POST", headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 3600 }),
-      });
-      if (!response.ok) return JSON.stringify({ ...metadata, url: null });
-      const result = await response.json() as { signedURL?: string };
-      const path = result.signedURL ?? "";
-      return JSON.stringify({ ...metadata, url: path.startsWith("http") ? path : `${baseUrl}/storage/v1${path.startsWith("/") ? path : `/${path}`}` });
-    } catch { return body; }
-  };
   const result = await Promise.all(workspaces.map(async workspace => {
     const sessions = await Promise.all(workspace.sessions.map(async session => {
       const messages = await Promise.all([...session.messages].reverse().map(async message => ({
         id: message.id,
         authorId: message.authorId,
         authorName: message.authorName,
-        body: message.kind === "FILE" || message.kind === "AUDIO" ? await signedBody(message.body) : message.body,
+        body: message.body,
         kind: message.kind,
         replyTo: message.replyTo,
         createdAt: message.createdAt,
@@ -110,17 +95,21 @@ export async function PUT(request: Request) {
   const session = await prisma.workSession.findFirst({ where: { id: sessionId, workspace: { companyId: user.companyId! }, ...(user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }) }, select: { id: true, members: { select: { userId: true } } } });
   if (!session) return fail("Session not found or you are not invited.", 404);
   if (!text || text.length > 50000) return fail("Message must contain 1–50,000 characters.");
-  if ((kind === "FILE" || kind === "AUDIO") && (() => { try { const item = JSON.parse(text) as { path?: string }; return !item.path || !item.path.startsWith(`${user.companyId}/${sessionId}/`); } catch { return true; } })()) return fail("Upload an attachment to this session before sharing it.");
+  if ((kind === "FILE" || kind === "AUDIO") && (() => { try { const item = JSON.parse(text) as { path?: string; url?: string }; const fileId = item.path?.split("/").at(-1); const url = item.url ? new URL(item.url) : null; return !item.path || !item.path.startsWith(`${user.companyId}/${sessionId}/`) || !fileId || !url || url.protocol !== "https:" || url.hostname !== "drive.google.com" || url.searchParams.get("id") !== fileId; } catch { return true; } })()) return fail("Upload an attachment to this session before sharing it.");
   if (replyToId) {
     const original = await prisma.workMessage.findFirst({ where: { id: replyToId, sessionId }, select: { id: true } });
     if (!original) return fail("The message you are replying to is no longer available.", 404);
   }
   const message = await prisma.workMessage.create({ data: { sessionId, authorId: user.id, authorName: user.name ?? "Team member", body: text, kind, replyToId }, include: { replyTo: { select: { id: true, authorName: true, body: true } } } });
+  let driveSynced = true;
+  let driveError: string | undefined;
+  try { await syncWorkSessionToDrive(session.id); }
+  catch (error) { driveSynced = false; driveError = error instanceof Error ? error.message : "Google Drive could not sync this chat."; }
   const recipientIds = session.members.map(member => member.userId).filter(id => id !== user.id);
   if (recipientIds.length) await prisma.workMessageReceipt.createMany({ data: recipientIds.map(userId => ({ messageId: message.id, userId })) });
   const snippet = kind === "TEXT" ? text : kind === "AUDIO" ? "Sent a voice message" : kind === "FILE" ? "Shared an attachment" : "Sent a message";
   await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: `/work?sessionId=${encodeURIComponent(session.id)}`, category: "MESSAGE", replyToId: message.id, workMessageId: message.id });
-  return NextResponse.json({ message }, { status: 201 });
+  return NextResponse.json({ message, driveSynced, ...(driveError ? { driveError } : {}) }, { status: 201 });
 }
 
 export async function DELETE(request: Request) {

@@ -38,7 +38,7 @@ export default function AuthPage() {
     setBusy(true); setError("");
     try {
       await signOut({ redirect: false });
-      await signIn("google", { callbackUrl: "/enter" }, { prompt: "select_account" });
+      await signIn("google", { callbackUrl: "/enter" });
     } catch { setError("Unable to start Google sign-in. Please try again."); setBusy(false); }
   }
 

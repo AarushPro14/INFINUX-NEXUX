@@ -67,6 +67,7 @@ model WorkSession {
   workspace   WorkWorkspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members     WorkSessionMember[]
   messages    WorkMessage[]
+  driveArchiveFileId String?
   createdAt   DateTime          @default(now())
   @@index([workspaceId])
 }

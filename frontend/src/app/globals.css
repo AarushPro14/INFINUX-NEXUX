@@ -204,3 +204,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 }
 
 .work-message-status{display:block;align-self:flex-end;margin:2px 5px 0;color:#91a2a8;font-size:10px;line-height:1;letter-spacing:-.12em}.work-message-status.delivered{color:#a4b5ba}.work-message-status.read{color:#58bfe8}.work-compose-hint{font-size:7px}
+.work-export-button{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #8bdfe52b;border-radius:8px;background:#8bdfe509;color:#a9dfe1;text-decoration:none;font-size:9px;white-space:nowrap}.work-export-button:hover{background:#8bdfe518;border-color:#8bdfe255}@media(max-width:680px){.work-export-button{padding:7px}.work-export-button span{display:none}}
