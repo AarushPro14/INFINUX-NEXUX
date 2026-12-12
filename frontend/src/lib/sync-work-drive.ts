@@ -5,7 +5,7 @@ export async function syncWorkSessionToDrive(sessionId: string) {
   const session = await prisma.workSession.findUnique({
     where: { id: sessionId },
     include: {
-      workspace: { select: { companyId: true, company: { select: { name: true } } } },
+      workspace: { select: { name: true, companyId: true, company: { select: { name: true } } } },
       members: { select: { user: { select: { email: true } } } },
       messages: { orderBy: { createdAt: "asc" }, select: { authorName: true, body: true, kind: true, createdAt: true } },
     },
