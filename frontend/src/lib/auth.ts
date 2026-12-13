@@ -65,14 +65,14 @@ export const authOptions: NextAuthOptions = {
           accessToken: account.access_token ?? null,
           refreshToken: account.refresh_token ?? null,
           expiresAt: account.expires_at ?? null,
-          scope: account.scope,
+          scope: account.scope ?? driveScope,
         },
         update: {
           userId: user.id,
           ...(account.access_token ? { accessToken: account.access_token } : {}),
           ...(account.refresh_token ? { refreshToken: account.refresh_token } : {}),
           ...(account.expires_at ? { expiresAt: account.expires_at } : {}),
-          scope: account.scope,
+          scope: account.scope ?? driveScope,
         },
       });
       return true;

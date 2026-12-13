@@ -26,7 +26,7 @@ export async function GET(_request: Request, context: { params: Promise<{ sessio
   const { sessionId } = await context.params;
   const session = await prisma.workSession.findFirst({
     where: { id: sessionId, workspace: { companyId: auth.companyId }, ...(auth.role === "OWNER" ? {} : { members: { some: { userId: auth.id } } }) },
-    include: { workspace: { select: { name: true, companyId: true, company: { select: { name: true } } } }, members: { select: { user: { select: { email: true } } } }, messages: { orderBy: { createdAt: "asc" }, select: { authorName: true, body: true, kind: true, createdAt: true } } },
+    include: { workspace: { select: { name: true, companyId: true, company: { select: { name: true } } } }, members: { select: { user: { select: { email: true } } } }, messages: { where: { hiddenFor: { none: { userId: auth.id } } }, orderBy: { createdAt: "asc" }, select: { authorName: true, body: true, kind: true, createdAt: true, editedAt: true, deletedAt: true, deletedByName: true, forwardedFromName: true } } },
   });
   if (!session) return NextResponse.json({ error: "Session not found or you are not invited." }, { status: 404 });
   try { await syncWorkSessionToDrive(session.id); }
@@ -36,7 +36,9 @@ export async function GET(_request: Request, context: { params: Promise<{ sessio
     author: message.authorName,
     kind: message.kind,
     sentAt: message.createdAt.toISOString(),
-    text: message.body,
+    editedAt: message.editedAt?.toISOString() ?? null,
+    forwardedFrom: message.forwardedFromName,
+    text: message.deletedAt ? `This message was deleted by ${message.deletedByName ?? message.authorName}.` : message.body,
   }));
   const title = `${session.workspace.name} / ${session.name}`;
   const lines = messages.map(message => `[${new Date(message.sentAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" })} UTC] ${message.author}: ${message.text}`);
@@ -51,7 +53,7 @@ export async function GET(_request: Request, context: { params: Promise<{ sessio
   const driveName = `${safeName(session.workspace.name)}-${safeName(session.name)}-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`;
   try {
     const owner = await companyDriveOwner(session.workspace.companyId);
-    const stored = await uploadGoogleDriveFile(owner.id, new File([new Uint8Array(archive)], driveName, { type: "application/zip" }), driveName);
+    const stored = await uploadGoogleDriveFile(owner.id, new File([new Uint8Array(archive)], driveName, { type: "application/zip" }), driveName, { nexuxCompanyId: session.workspace.companyId, nexuxDataType: "chat-export", nexuxSessionId: session.id });
     const recipients = session.members.map(member => member.user.email).filter(email => email.toLowerCase() !== owner.email.toLowerCase());
     await makeGoogleDriveFileReadable(stored.id, owner.id, [...new Set(recipients)]);
   }

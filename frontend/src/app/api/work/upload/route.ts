@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const safeName = file.name.replace(/[\\/\0-\x1f]/g, "_").slice(0, 180) || "attachment";
   try {
     const owner = await companyDriveOwner(user.companyId);
-    const stored = await uploadGoogleDriveFile(owner.id, file, `nexux-work-${user.companyId}-${session.id}-${Date.now()}-${safeName}`);
+    const stored = await uploadGoogleDriveFile(owner.id, file, `nexux-work-${user.companyId}-${session.id}-${Date.now()}-${safeName}`, { nexuxCompanyId: user.companyId, nexuxDataType: "work-media", nexuxSessionId: session.id });
     const recipients = [...session.members.map(member => member.user.email), user.email].filter(email => email.toLowerCase() !== owner.email.toLowerCase());
     await makeGoogleDriveFileReadable(stored.id, owner.id, [...new Set(recipients)]);
     const path = `${user.companyId}/${session.id}/${stored.id}`;

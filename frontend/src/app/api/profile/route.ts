@@ -23,6 +23,7 @@ export async function GET() {
       name: user.name ?? "",
       email: user.email,
       image: user.image,
+      preferences: user.preferences,
       role: user.role,
       status: user.status,
       companyName: user.company?.name ?? null,
@@ -35,6 +36,15 @@ export async function PATCH(request: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in and verify the workspace key to update your profile." }, { status: 401 });
   const body = await request.json();
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Provide profile settings to update." }, { status: 400 });
+  if (Object.hasOwn(body, "preferences")) {
+    const p = body.preferences;
+    const allowed = { theme: ["system", "dark", "light", "midnight", "forest", "sunset"], layout: ["comfortable", "compact"], font: ["infixo", "arial", "georgia", "monospace"], weight: ["normal", "bold"], italic: ["normal", "italic"], avatarBorder: ["none", "glow", "orbit", "dashed", "gold"], speechInput: ["on", "off"] } as const;
+    if (!p || typeof p !== "object" || Array.isArray(p) || Object.entries(allowed).some(([key, values]) => Object.hasOwn(p, key) && !(values as readonly string[]).includes(p[key]))) return NextResponse.json({ error: "One or more customization options are invalid." }, { status: 400 });
+    const preferences = { ...(user.preferences && typeof user.preferences === "object" ? user.preferences as Record<string, unknown> : {}), ...p };
+    await prisma.user.update({ where: { id: user.id }, data: { preferences } });
+    return NextResponse.json({ ok: true, preferences });
+  }
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length < 2 || name.length > 100) return NextResponse.json({ error: "Enter a name between 2 and 100 characters." }, { status: 400 });
   const updated = await prisma.user.update({ where: { id: user.id }, data: { name }, select: { name: true } });

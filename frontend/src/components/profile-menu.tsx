@@ -35,7 +35,7 @@ export default function ProfileMenu({ name, email, image }: { name?: string | nu
     {open && <div className="profile-popover" role="menu">
       <div className="profile-summary"><span className="profile-avatar large" style={image ? { backgroundImage: `url("${image}")`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>{initials}</span><div><strong>{label}</strong><span>{email}</span></div></div>
       <a href="/work" role="menuitem" onClick={() => setOpen(false)}><UserRound size={15}/> Work Page</a>
-      <a href="/profile" role="menuitem" onClick={() => setOpen(false)}><Settings size={15}/> Profile settings</a>
+      <a href="/profile" role="menuitem" onClick={() => setOpen(false)}><Settings size={15}/> Customize & profile</a>
       <a href={workspaceHref} role="menuitem" onClick={() => setOpen(false)}>{pathname === "/profile" ? <UserRound size={15}/> : <Settings size={15}/>} {pathname === "/profile" ? "Back to workspace" : "View profile"}</a>
       <button type="button" role="menuitem" onClick={logout}><LogOut size={15}/> Log out</button>
     </div>}

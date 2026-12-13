@@ -4,10 +4,13 @@ import { FormEvent, useState } from "react";
 import { Check, Save, Unplug } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { applyAppearance } from "@/components/appearance-provider";
 
 const MAX_IMAGE_BYTES = 41_943_040;
 
-export default function ProfileSettingsForm({ initialName, initialImage, canConnectDrive, driveConnected }: { initialName: string; initialImage: string; canConnectDrive: boolean; driveConnected: boolean }) {
+type Prefs = { theme: string; layout: string; font: string; weight: string; italic: string; avatarBorder: string; speechInput: string };
+const defaults: Prefs = { theme: "system", layout: "comfortable", font: "infixo", weight: "normal", italic: "normal", avatarBorder: "none", speechInput: "off" };
+export default function ProfileSettingsForm({ initialName, initialImage, canConnectDrive, driveConnected, initialPreferences }: { initialName: string; initialImage: string; canConnectDrive: boolean; driveConnected: boolean; initialPreferences: Partial<Prefs> }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [image, setImage] = useState(initialImage);
@@ -16,6 +19,18 @@ export default function ProfileSettingsForm({ initialName, initialImage, canConn
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [disconnectingDrive, setDisconnectingDrive] = useState(false);
+  const [preferences, setPreferences] = useState<Prefs>({ ...defaults, ...initialPreferences });
+  const [customizing, setCustomizing] = useState(false);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  function changePreference<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+    const next = { ...preferences, [key]: value }; setPreferences(next); applyAppearance(next);
+  }
+  async function savePreferences() {
+    setSavingPreferences(true); setError(""); setNotice("");
+    try { const response = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferences }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error ?? "Unable to save customization."); setNotice("Your customization has been saved."); window.dispatchEvent(new CustomEvent("nexux-appearance", { detail: preferences })); }
+    catch (e) { setError(e instanceof Error ? e.message : "Unable to save customization."); }
+    finally { setSavingPreferences(false); }
+  }
 
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -63,7 +78,7 @@ export default function ProfileSettingsForm({ initialName, initialImage, canConn
     <label htmlFor="profile-photo">Profile picture · maximum 40 MiB</label>
     <small>Profile photos are saved in your organization’s Google Drive account.</small>
     <input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={upload} disabled={uploading} />
-    {image && <img src={image} alt="Profile picture preview" width={96} height={96} style={{ borderRadius: "50%", objectFit: "cover", border: "1px solid var(--line)" }} />}
+    {image && <img className={`profile-avatar border-${preferences.avatarBorder}`} src={image} alt="Profile picture preview" width={96} height={96} style={{ width: 96, height: 96, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--line)" }} />}
     {uploading && <small>Uploading photo…</small>}
     {canConnectDrive && <section className="form-stack" aria-label="Organization Google Drive" style={{ padding: 14, border: "1px solid var(--line)", borderRadius: 12 }}>
       <strong>Organization Google Drive</strong>
@@ -73,5 +88,20 @@ export default function ProfileSettingsForm({ initialName, initialImage, canConn
     <label htmlFor="profile-name">Display name</label>
     <input id="profile-name" required minLength={2} maxLength={100} value={name} onChange={event => { setName(event.target.value); setNotice(""); }} autoComplete="name" />
     <button className="primary-button" disabled={busy}><Save size={15}/>{busy ? "Saving…" : "Save profile"}</button>
+    <section className="customize-panel" aria-label="Customize appearance">
+      <div className="customize-heading"><div><div className="page-kicker">PERSONALIZE</div><strong>Customize workspace</strong><small>Saved to your account and shared across your signed-in devices.</small></div><button type="button" className="secondary-button customize-toggle" aria-expanded={customizing} onClick={() => setCustomizing(v => !v)}>{customizing ? "Close" : "Customize"}</button></div>
+      {customizing && <div className="customize-grid">
+        <label>Theme<select value={preferences.theme} onChange={e => changePreference("theme", e.target.value)}><option value="system">Default theme</option><option value="dark">Dark</option><option value="light">Light</option><option value="midnight">Midnight</option><option value="forest">Forest</option><option value="sunset">Sunset</option></select></label>
+        <label>Page layout<select value={preferences.layout} onChange={e => changePreference("layout", e.target.value)}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+        <label>Text font<select value={preferences.font} onChange={e => changePreference("font", e.target.value)}><option value="infixo">Infixo Lines (default)</option><option value="arial">Arial</option><option value="georgia">Georgia</option><option value="monospace">Monospace</option></select></label>
+        <label>Font style<select value={preferences.weight} onChange={e => changePreference("weight", e.target.value)}><option value="normal">Regular</option><option value="bold">Bold</option></select></label>
+        <label>Text emphasis<select value={preferences.italic} onChange={e => changePreference("italic", e.target.value)}><option value="normal">Upright</option><option value="italic">Italic</option></select></label>
+        <label>Profile picture border<select value={preferences.avatarBorder} onChange={e => changePreference("avatarBorder", e.target.value)}><option value="none">None</option><option value="glow">Cyan glow</option><option value="orbit">Orbit</option><option value="dashed">Dashed</option><option value="gold">Gold</option></select></label>
+        <div className="customize-preview">{image ? <img className={`profile-avatar customize-avatar border-${preferences.avatarBorder}`} src={image} alt=""/> : <span className={`profile-avatar customize-avatar border-${preferences.avatarBorder}`}>{initialName.slice(0, 1).toUpperCase() || "U"}</span>}<span>Profile picture preview</span></div>
+        <label className="speech-option"><span>Live speech typing <small>Optional laptop microphone input; recognized speech is typed into the message box.</small></span><input type="checkbox" checked={preferences.speechInput === "on"} onChange={e => changePreference("speechInput", e.target.checked ? "on" : "off")}/></label>
+        {preferences.speechInput === "on" && <div className="speech-preview"><small role="status">Speech typing is enabled. Open Work on a laptop and use the microphone button beside the message field.</small></div>}
+        <button type="button" className="primary-button customize-save" onClick={() => void savePreferences()} disabled={savingPreferences}><Save size={15}/>{savingPreferences ? "Saving…" : "Save customization"}</button>
+      </div>}
+    </section>
   </form>;
 }

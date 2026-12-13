@@ -17,9 +17,30 @@ export async function GET(request: Request) {
   const user = await activeUser();
   if (!user) return fail("Active workspace access required.", 403);
   const readSessionId = new URL(request.url).searchParams.get("readSessionId");
-  const workspaces = await prisma.workWorkspace.findMany({ where: { companyId: user.companyId! }, include: { sessions: { where: user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }, include: { members: { include: { user: { select: { id: true, name: true } } } }, messages: { orderBy: { createdAt: "desc" }, take: 50, include: { replyTo: { select: { id: true, authorName: true, body: true } } } } }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } });
+  const workspaces = await prisma.workWorkspace.findMany({
+    where: { companyId: user.companyId! },
+    include: {
+      memberTags: { select: { userId: true, tag: true } },
+      sessions: {
+        where: user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } },
+        include: {
+          members: { include: { user: { select: { id: true, name: true, image: true } } } },
+          messages: {
+            where: { hiddenFor: { none: { userId: user.id } } },
+            orderBy: { createdAt: "desc" }, take: 50,
+            include: { replyTo: { select: { id: true, authorName: true, body: true, deletedAt: true, hiddenFor: { where: { userId: user.id }, select: { messageId: true } } } } },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
   const messageRefs = workspaces.flatMap(workspace => workspace.sessions.flatMap(session => session.messages.map(message => ({ id: message.id, sessionId: session.id }))));
   const messageIds = messageRefs.map(message => message.id);
+  const authorIds = [...new Set(workspaces.flatMap(workspace => workspace.sessions.flatMap(session => session.messages.map(message => message.authorId))))];
+  const authors = authorIds.length ? await prisma.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, image: true } }) : [];
+  const authorsById = new Map(authors.map(author => [author.id, author]));
   const now = new Date();
   if (messageIds.length) {
     await prisma.workMessageReceipt.updateMany({ where: { userId: user.id, messageId: { in: messageIds }, deliveredAt: null }, data: { deliveredAt: now } });
@@ -39,19 +60,27 @@ export async function GET(request: Request) {
   }
   const result = await Promise.all(workspaces.map(async workspace => {
     const sessions = await Promise.all(workspace.sessions.map(async session => {
+      const workspaceTags = new Map(workspace.memberTags.map(member => [member.userId, member.tag]));
+      const sessionTags = new Map(session.members.map(member => [member.userId, member.memberTag]));
       const messages = await Promise.all([...session.messages].reverse().map(async message => ({
         id: message.id,
         authorId: message.authorId,
         authorName: message.authorName,
+        authorImage: authorsById.get(message.authorId)?.image ?? null,
+        authorTag: sessionTags.get(message.authorId) ?? workspaceTags.get(message.authorId) ?? null,
         body: message.body,
         kind: message.kind,
-        replyTo: message.replyTo,
+        editedAt: message.editedAt,
+        deletedAt: message.deletedAt,
+        deletedByName: message.deletedByName,
+        forwardedFromName: message.forwardedFromName,
+        replyTo: message.replyTo ? { id: message.replyTo.id, authorName: message.replyTo.authorName, body: message.replyTo.hiddenFor.length ? "Message unavailable" : message.replyTo.body, deletedAt: message.replyTo.deletedAt } : null,
         createdAt: message.createdAt,
         ...(message.authorId === user.id ? receiptsByMessage.get(message.id) ?? { recipientCount: 0, deliveredCount: 0, readCount: 0 } : {}),
       })));
-      return { id: session.id, name: session.name, members: session.members.map(member => ({ id: member.user.id, name: member.user.name })), messages };
+      return { id: session.id, name: session.name, members: session.members.map(member => ({ id: member.user.id, name: member.user.name, image: member.user.image, tag: member.memberTag ?? workspaceTags.get(member.user.id) ?? null, sessionTag: member.memberTag, workspaceTag: workspaceTags.get(member.user.id) ?? null })), messages };
     }));
-    return { id: workspace.id, name: workspace.name, key: workspace.workspaceKey, sessions };
+    return { id: workspace.id, name: workspace.name, key: workspace.workspaceKey, memberTags: workspace.memberTags, sessions };
   }));
   return NextResponse.json({ workspaces: result });
 }
@@ -80,6 +109,7 @@ export async function PATCH(request: Request) {
   const eligible = await prisma.user.findMany({ where: { id: { in: raw }, companyId: user.companyId!, role: "STAFF", status: "ACTIVE" }, select: { id: true } });
   const staff = raw.length ? eligible : await prisma.user.findMany({ where: { companyId: user.companyId!, role: "STAFF", status: "ACTIVE" }, select: { id: true } });
   const session = await prisma.workSession.create({ data: { name, workspaceId, members: { create: [{ userId: user.id }, ...staff.map(s => ({ userId: s.id }))] } }, include: { members: { include: { user: { select: { id: true, name: true } } } } } });
+  await prisma.workWorkspaceMember.createMany({ data: [{ workspaceId, userId: user.id }, ...staff.map(member => ({ workspaceId, userId: member.id }))], skipDuplicates: true });
   await createNotifications(staff.map(member => member.id), { title: "You’ve been invited to a work session", message: `${user.name ?? "Your Boss"} added you to ${name} in ${workspace.name}.`, href: `/work?sessionId=${encodeURIComponent(session.id)}`, category: "UPDATE" });
   return NextResponse.json({ session: { id: session.id, name, members: session.members.map(m => ({ id: m.user.id, name: m.user.name })), messages: [] } }, { status: 201 });
 }

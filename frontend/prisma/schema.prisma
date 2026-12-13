@@ -47,6 +47,7 @@ model Company {
   workspaces          WorkWorkspace[]
   attendanceRecords   AttendanceRecord[]
   attendanceHolidays  AttendanceHoliday[]
+  tasks               Task[]
 }
 
 model WorkWorkspace {
@@ -57,6 +58,7 @@ model WorkWorkspace {
   companyId    String
   company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   sessions     WorkSession[]
+  memberTags   WorkWorkspaceMember[]
   createdAt    DateTime      @default(now())
   @@index([companyId])
 }
@@ -76,6 +78,7 @@ model WorkSession {
 model WorkSessionMember {
   sessionId String
   userId    String
+  memberTag String?
   session   WorkSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   joinedAt  DateTime    @default(now())
@@ -94,11 +97,39 @@ model WorkMessage {
   replyToId String?
   replyTo   WorkMessage? @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies   WorkMessage[] @relation("MessageReplies")
+  editedAt DateTime?
+  deletedAt DateTime?
+  deletedByName String?
+  forwardedFromName String?
+  hiddenFor WorkMessageHidden[]
   receipts  WorkMessageReceipt[]
   notifications Notification[]
   createdAt DateTime @default(now())
   @@index([sessionId, createdAt])
   @@index([replyToId])
+  @@index([sessionId, deletedAt])
+}
+
+model WorkMessageHidden {
+  messageId String
+  message WorkMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hiddenAt DateTime @default(now())
+
+  @@id([messageId, userId])
+  @@index([userId, hiddenAt])
+}
+
+model WorkWorkspaceMember {
+  workspaceId String
+  workspace WorkWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag String?
+
+  @@id([workspaceId, userId])
+  @@index([userId])
 }
 
 model WorkMessageReceipt {
@@ -124,6 +155,7 @@ model User {
   name          String?
   email         String    @unique
   image         String?
+  preferences   Json      @default("{}")
   emailVerified DateTime?
 
   passwordHash String?
@@ -138,9 +170,14 @@ model User {
   roleChangeRequests RoleChangeRequest[]
   staffCredential    StaffCredential?
   workMemberships    WorkSessionMember[]
+  hiddenWorkMessages WorkMessageHidden[]
+  workspaceMemberTags WorkWorkspaceMember[]
   workMessageReceipts WorkMessageReceipt[]
   workQuickReply     WorkQuickReply?
   attendanceRecords  AttendanceRecord[]
+  assignedTasks      Task[] @relation("TaskAssignee")
+  createdTasks       Task[] @relation("TaskCreator")
+  taskUpdates        TaskUpdate[]
   notifications      Notification[]
   pushSubscriptions  PushSubscription[]
   accounts           Account[]
@@ -153,6 +190,51 @@ model User {
   @@index([companyId])
   @@index([role])
   @@index([status])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+enum TaskUpdateKind {
+  REPLY
+  COMPLETED
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  companyId   String
+  company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assigneeId  String
+  assignee    User       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
+  creatorId   String
+  creator     User       @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  title       String     @db.VarChar(200)
+  description String     @db.Text
+  scheduledAt DateTime
+  notifiedAt  DateTime?
+  status      TaskStatus @default(OPEN)
+  completedAt DateTime?
+  updates     TaskUpdate[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([companyId, scheduledAt])
+  @@index([assigneeId, status, scheduledAt])
+}
+
+model TaskUpdate {
+  id        String        @id @default(cuid())
+  taskId    String
+  task      Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  kind      TaskUpdateKind @default(REPLY)
+  message   String         @db.VarChar(10000)
+  createdAt DateTime       @default(now())
+
+  @@index([taskId, createdAt])
 }
 
 model AttendanceRecord {

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import AuthSessionProvider from "@/components/auth-session-provider";
+import AppearanceProvider from "@/components/appearance-provider";
 
 export const metadata: Metadata = {
   title: "INFINUX NEXUX",
@@ -29,7 +30,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body><AuthSessionProvider>{children}</AuthSessionProvider></body>
+      <body><AuthSessionProvider><AppearanceProvider/>{children}</AuthSessionProvider></body>
     </html>
   );
 }

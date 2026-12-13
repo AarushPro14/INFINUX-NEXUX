@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BriefcaseBusiness, CalendarDays, CheckCheck, FileClock, LayoutDashboard, UserRound, Users, X } from "lucide-react";
+import { Bell, BriefcaseBusiness, CalendarDays, CheckCheck, CheckSquare, FileClock, LayoutDashboard, UserRound, Users, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { initializeOneSignalWeb } from "@/lib/onesignal-web";
@@ -150,21 +150,27 @@ type Role = "OWNER" | "STAFF";
 export default function PanelNavigation({ role }: { role: Role }) {
   const pathname = usePathname();
   const [adminSection, setAdminSection] = useState("overview");
+  const [taskSection, setTaskSection] = useState(false);
   useEffect(() => {
     const sync = () => setAdminSection(window.location.hash.slice(1) || "overview");
+    const syncTasks = () => setTaskSection(window.location.hash === "#tasks");
     sync();
+    syncTasks();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    window.addEventListener("hashchange", syncTasks);
+    return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("hashchange", syncTasks); };
   }, [pathname]);
   const items = role === "OWNER" ? [
     { href: "/admin#overview", label: "Overview", icon: LayoutDashboard, active: pathname === "/admin" && adminSection === "overview" },
     { href: "/work", label: "Work Page", icon: BriefcaseBusiness, active: pathname === "/work" },
     { href: "/admin#staff", label: "Staff", icon: Users, active: pathname === "/admin" && adminSection === "staff" },
+    { href: "/admin#tasks", label: "Tasks", icon: CheckSquare, active: pathname === "/admin" && adminSection === "tasks" },
     { href: "/admin#attendance", label: "Attendance", icon: CalendarDays, active: pathname === "/admin" && adminSection === "attendance" },
     { href: "/admin#requests", label: "Requests", icon: FileClock, active: pathname === "/admin" && adminSection === "requests" },
     { href: "/profile", label: "Profile", icon: UserRound, active: pathname === "/profile" },
   ] : [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, active: pathname === "/dashboard" },
+    { href: "/dashboard#tasks", label: "Tasks", icon: CheckSquare, active: pathname === "/dashboard" && taskSection },
     { href: "/work", label: "Work Page", icon: BriefcaseBusiness, active: pathname === "/work" },
     { href: "/profile", label: "My Profile", icon: UserRound, active: pathname === "/profile" },
     { href: "/release-notes", label: "Updates", icon: FileClock, active: pathname === "/release-notes" },
