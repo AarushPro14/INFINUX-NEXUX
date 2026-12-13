@@ -22,7 +22,7 @@ export const authOptions: NextAuthOptions = {
       clientId: process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID ?? "",
       clientSecret: process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET ?? "",
       allowDangerousEmailAccountLinking: true,
-      authorization: { params: { prompt: "consent select_account", access_type: "offline", scope: "openid email profile https://www.googleapis.com/auth/drive.file" } },
+      authorization: { params: { scope: "openid email profile" } },
     }),
     CredentialsProvider({
       name: "Email and password",
@@ -51,6 +51,32 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
+    async signIn({ user, account }) {
+      const driveScope = "https://www.googleapis.com/auth/drive.file";
+      if (account?.provider !== "google" || !account.scope?.split(" ").includes(driveScope)) return true;
+      if (!user.id) return false;
+      const owner = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true, status: true, companyId: true } });
+      if (!owner || owner.role !== "OWNER" || owner.status !== "ACTIVE" || !owner.companyId) return false;
+      await prisma.googleDriveConnection.upsert({
+        where: { companyId: owner.companyId },
+        create: {
+          companyId: owner.companyId,
+          userId: user.id,
+          accessToken: account.access_token ?? null,
+          refreshToken: account.refresh_token ?? null,
+          expiresAt: account.expires_at ?? null,
+          scope: account.scope,
+        },
+        update: {
+          userId: user.id,
+          ...(account.access_token ? { accessToken: account.access_token } : {}),
+          ...(account.refresh_token ? { refreshToken: account.refresh_token } : {}),
+          ...(account.expires_at ? { expiresAt: account.expires_at } : {}),
+          scope: account.scope,
+        },
+      });
+      return true;
+    },
     async jwt({ token, user }) {
       if (user?.id) token.sub = user.id;
       if (token.sub) {

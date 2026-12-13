@@ -3,11 +3,11 @@ import { prisma } from "@/lib/prisma";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 export async function googleDriveAccessToken(userId: string) {
-  const account = await prisma.account.findFirst({ where: { userId, provider: "google" } });
-  if (!account?.access_token) throw new Error("The organization Google Drive is not connected. Ask the Boss to connect it from Profile settings.");
+  const connection = await prisma.googleDriveConnection.findUnique({ where: { userId } });
+  if (!connection?.accessToken) throw new Error("The organization Google Drive is not connected. Ask the Boss to connect it from Profile settings.");
 
-  if (account.expires_at && account.expires_at * 1000 > Date.now() + 60_000) return account.access_token;
-  if (!account.refresh_token) throw new Error("Reconnect Google and approve Drive access to continue.");
+  if (connection.expiresAt && connection.expiresAt * 1000 > Date.now() + 60_000) return connection.accessToken;
+  if (!connection.refreshToken) throw new Error("Reconnect Google and approve Drive access to continue.");
 
   const clientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
@@ -16,11 +16,11 @@ export async function googleDriveAccessToken(userId: string) {
   const response = await fetch(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: account.refresh_token, grant_type: "refresh_token" }),
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: connection.refreshToken, grant_type: "refresh_token" }),
   });
   if (!response.ok) throw new Error("Google Drive access expired. Reconnect your Google account.");
   const token = await response.json() as { access_token: string; expires_in: number };
-  await prisma.account.update({ where: { id: account.id }, data: { access_token: token.access_token, expires_at: Math.floor(Date.now() / 1000) + token.expires_in } });
+  await prisma.googleDriveConnection.update({ where: { id: connection.id }, data: { accessToken: token.access_token, expiresAt: Math.floor(Date.now() / 1000) + token.expires_in } });
   return token.access_token;
 }
 
