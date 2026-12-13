@@ -228,6 +228,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .work-audio-info small{overflow:hidden;color:var(--muted);font-size:9px;text-overflow:ellipsis;white-space:nowrap}
 .work-audio-badge{padding:4px 6px;border:1px solid color-mix(in srgb,var(--cyan) 25%,transparent);border-radius:6px;color:var(--cyan);font-size:7px;font-weight:700;letter-spacing:.1em}
 .work-audio-player{display:block;width:100%;height:38px;accent-color:var(--cyan);filter:saturate(.8)}
+.work-audio-card{position:relative;overflow:hidden;transition:border-color .2s ease,box-shadow .2s ease}
+.work-audio-card:before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--cyan) 55%,transparent),transparent)}
+.work-audio-card:hover{border-color:color-mix(in srgb,var(--cyan) 42%,transparent);box-shadow:0 10px 28px #0003}
+.work-audio-art{box-shadow:0 0 22px color-mix(in srgb,var(--cyan) 12%,transparent)}
+.work-audio-player{border-radius:9px;outline:none}
+.work-audio-player:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.work-record-button{transition:transform .18s ease,background .18s ease,box-shadow .18s ease}
+.work-record-button:hover{transform:scale(1.06);box-shadow:0 0 18px #e98f8428}
 .work-bubble:has(.work-audio-card){padding:8px;border-radius:16px;background:color-mix(in srgb,var(--cyan) 7%,var(--background));border-color:color-mix(in srgb,var(--cyan) 24%,transparent)}
 .work-bubble.mine:has(.work-audio-card){background:linear-gradient(145deg,color-mix(in srgb,var(--cyan) 15%,var(--background)),color-mix(in srgb,var(--cyan) 7%,var(--background)))}
 :root[data-theme="light"] .work-audio-card{box-shadow:0 8px 24px #20374410}

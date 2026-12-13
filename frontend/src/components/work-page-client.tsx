@@ -322,11 +322,14 @@ export default function WorkPageClient({ user, company, staff }: Props) {
 
 function renderBody(body: string) {
   try {
-    const attachment = JSON.parse(body) as { name?: string; mimeType?: string; size?: number; url?: string | null };
+    const attachment = JSON.parse(body) as { name?: string; mimeType?: string; size?: number; url?: string | null; path?: string };
     if (attachment.name && attachment.mimeType) {
       if (!attachment.url) return <span className="work-attachment-failed">{attachment.name} · preview expired or unavailable. Refresh to try again.</span>;
       if (attachment.mimeType.startsWith("image/")) return <a className="work-file-card" href={attachment.url} target="_blank" rel="noopener noreferrer"><img className="work-attachment-image" src={attachment.url} alt={attachment.name}/><span>{attachment.name} · {formatSize(attachment.size ?? 0)}</span></a>;
-      if (attachment.mimeType.startsWith("audio/")) return <span className="work-audio-card"><span className="work-audio-heading"><span className="work-audio-art"><AudioLines size={18}/></span><span className="work-audio-info"><strong>Voice message</strong><small>{attachment.name} · {formatSize(attachment.size ?? 0)}</small></span><span className="work-audio-badge">AUDIO</span></span><audio className="work-audio-player" controls preload="metadata" src={attachment.url} aria-label={`Play voice message ${attachment.name}`}/></span>;
+      if (attachment.mimeType.startsWith("audio/")) {
+        const mediaUrl = attachment.path ? `/api/work/media?sessionId=${encodeURIComponent(attachment.path.split("/").at(-2) ?? "")}&fileId=${encodeURIComponent(attachment.path.split("/").at(-1) ?? "")}` : attachment.url;
+        return <span className="work-audio-card"><span className="work-audio-heading"><span className="work-audio-art"><AudioLines size={18}/></span><span className="work-audio-info"><strong>Voice message</strong><small>{attachment.name} · {formatSize(attachment.size ?? 0)}</small></span><span className="work-audio-badge">AUDIO</span></span><audio className="work-audio-player" controls preload="metadata" src={mediaUrl ?? undefined} aria-label={`Play voice message ${attachment.name}`}/></span>;
+      }
       if (attachment.mimeType.startsWith("video/")) return <video className="work-attachment-video" controls src={attachment.url}/>;
       return <a className="work-download-card" href={attachment.url} target="_blank" rel="noopener noreferrer" download={attachment.name}><FileText size={19}/><span><strong>{attachment.name}</strong><small>{formatSize(attachment.size ?? 0)} · Download</small></span><Upload size={14}/></a>;
     }

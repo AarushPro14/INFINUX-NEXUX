@@ -21,7 +21,9 @@ export async function POST(request: Request) {
     const recipients = [...session.members.map(member => member.user.email), user.email].filter(email => email.toLowerCase() !== owner.email.toLowerCase());
     await makeGoogleDriveFileReadable(stored.id, owner.id, [...new Set(recipients)]);
     const path = `${user.companyId}/${session.id}/${stored.id}`;
-    const url = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(stored.id)}`;
+    const url = file.type.startsWith("audio/")
+      ? `/api/work/media?sessionId=${encodeURIComponent(session.id)}&fileId=${encodeURIComponent(stored.id)}`
+      : `https://drive.google.com/uc?export=download&id=${encodeURIComponent(stored.id)}`;
     return NextResponse.json({ path, name: safeName, mimeType: file.type || "application/octet-stream", size: file.size, url }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Google Drive could not save this file.";
