@@ -26,11 +26,11 @@ async function currentUser() {
   return user;
 }
 
-async function findAccessibleMessage(messageId: string, user: { id: string; role: string; companyId: string }) {
+async function findAccessibleMessage(messageId: string, user: { id: string; role: string; companyId: string | null }) {
   return prisma.workMessage.findFirst({
     where: {
       id: messageId,
-      session: { workspace: { companyId: user.companyId }, ...(user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }) },
+      session: { workspace: { companyId: user.companyId! }, ...(user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }) },
     },
     include: { session: { select: { id: true, workspaceId: true } } },
   });

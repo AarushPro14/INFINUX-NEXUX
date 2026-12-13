@@ -104,7 +104,7 @@ export async function POST(request: Request) {
         if (messages.length) {
           await tx.notification.deleteMany({ where: { workMessageId: { in: messages.map(message => message.id) } } });
         }
-        const result = await tx.workSession.deleteMany({ where: { workspace: { companyId: owner.companyId } } });
+        const result = await tx.workSession.deleteMany({ where: { workspace: { companyId: owner.companyId! } } });
         return result.count;
       });
     } catch {

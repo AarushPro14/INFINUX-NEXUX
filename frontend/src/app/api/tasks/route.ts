@@ -35,7 +35,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const inputs = Array.isArray(body?.tasks) ? body.tasks : [body];
   if (!inputs.length || inputs.length > 50) return fail("Add between 1 and 50 tasks at a time.");
-  const drafts = inputs.map((raw: unknown) => {
+  type TaskDraft = { title: string; description: string; assigneeIds: string[]; scheduledAt: Date };
+  const drafts: TaskDraft[] = inputs.map((raw: unknown) => {
     const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
     return ({
     title: typeof item.title === "string" ? item.title.trim() : "",
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
     if (Number.isNaN(draft.scheduledAt.getTime())) return fail("Choose a valid schedule date and time for each task.");
   }
   if (drafts.reduce((total, draft) => total + draft.assigneeIds.length, 0) > 1000) return fail("A batch can contain up to 1,000 staff assignments.");
-  const allIds = [...new Set(drafts.flatMap(draft => draft.assigneeIds))];
+  const allIds: string[] = [...new Set(drafts.flatMap(draft => draft.assigneeIds))];
   const staff = await prisma.user.findMany({ where: { id: { in: allIds }, companyId: user.companyId, role: "STAFF", status: "ACTIVE" }, select: { id: true, name: true, email: true } });
   if (staff.length !== allIds.length) return fail("One or more selected staff members are no longer active.");
   const tasks = await prisma.$transaction(drafts.flatMap(draft => draft.assigneeIds.map(id => prisma.task.create({ data: { companyId: user.companyId!, creatorId: user.id, assigneeId: id, title: draft.title, description: draft.description, scheduledAt: draft.scheduledAt } }))));
