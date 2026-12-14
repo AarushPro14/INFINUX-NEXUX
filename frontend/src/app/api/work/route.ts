@@ -125,7 +125,7 @@ export async function PUT(request: Request) {
   const session = await prisma.workSession.findFirst({ where: { id: sessionId, workspace: { companyId: user.companyId! }, ...(user.role === "OWNER" ? {} : { members: { some: { userId: user.id } } }) }, select: { id: true, members: { select: { userId: true } } } });
   if (!session) return fail("Session not found or you are not invited.", 404);
   if (!text || text.length > 50000) return fail("Message must contain 1–50,000 characters.");
-  if ((kind === "FILE" || kind === "AUDIO") && (() => { try { const item = JSON.parse(text) as { path?: string; url?: string }; const fileId = item.path?.split("/").at(-1); const url = item.url ? new URL(item.url) : null; return !item.path || !item.path.startsWith(`${user.companyId}/${sessionId}/`) || !fileId || !url || url.protocol !== "https:" || url.hostname !== "drive.google.com" || url.searchParams.get("id") !== fileId; } catch { return true; } })()) return fail("Upload an attachment to this session before sharing it.");
+  if ((kind === "FILE" || kind === "AUDIO") && (() => { try { const item = JSON.parse(text) as { path?: string; url?: string }; const fileId = item.path?.split("/").at(-1); const url = item.url ? new URL(item.url, request.url) : null; const driveUrl = url?.protocol === "https:" && url.hostname === "drive.google.com" && url.searchParams.get("id") === fileId; const audioUrl = kind === "AUDIO" && url?.origin === new URL(request.url).origin && url.pathname === "/api/work/media" && url.searchParams.get("sessionId") === sessionId && url.searchParams.get("fileId") === fileId; return !item.path || !item.path.startsWith(`${user.companyId}/${sessionId}/`) || !fileId || (!driveUrl && !audioUrl); } catch { return true; } })()) return fail("Upload an attachment to this session before sharing it.");
   if (replyToId) {
     const original = await prisma.workMessage.findFirst({ where: { id: replyToId, sessionId }, select: { id: true } });
     if (!original) return fail("The message you are replying to is no longer available.", 404);
@@ -138,7 +138,8 @@ export async function PUT(request: Request) {
   const recipientIds = session.members.map(member => member.userId).filter(id => id !== user.id);
   if (recipientIds.length) await prisma.workMessageReceipt.createMany({ data: recipientIds.map(userId => ({ messageId: message.id, userId })) });
   const snippet = kind === "TEXT" ? text : kind === "AUDIO" ? "Sent a voice message" : kind === "FILE" ? "Shared an attachment" : "Sent a message";
-  await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: `/work?sessionId=${encodeURIComponent(session.id)}`, category: "MESSAGE", replyToId: message.id, workMessageId: message.id });
+  const messageHref = `/work?sessionId=${encodeURIComponent(session.id)}&replyTo=${encodeURIComponent(message.id)}&reply=1`;
+  await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: messageHref, category: "MESSAGE", replyToId: message.id, workMessageId: message.id });
   return NextResponse.json({ message, driveSynced, ...(driveError ? { driveError } : {}) }, { status: 201 });
 }
 

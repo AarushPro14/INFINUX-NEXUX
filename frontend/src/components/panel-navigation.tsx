@@ -3,7 +3,6 @@
 import { Bell, BriefcaseBusiness, CalendarDays, CheckCheck, CheckSquare, FileClock, LayoutDashboard, UserRound, Users, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { initializeOneSignalWeb } from "@/lib/onesignal-web";
 
 type Notice = { id: string; title: string; message: string; href: string | null; readAt: string | null; createdAt: string };
 type PushPrefs = { messagesEnabled: boolean; approvalsEnabled: boolean; updatesEnabled: boolean; showPreview: boolean };
@@ -16,9 +15,6 @@ export function NotificationBell() {
   const [unread, setUnread] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [pushReady, setPushReady] = useState(false);
-  const [oneSignalWebReady, setOneSignalWebReady] = useState(false);
-  const [oneSignalAppId, setOneSignalAppId] = useState<string | null>(null);
-  const [oneSignalEnabled, setOneSignalEnabled] = useState(false);
   const [nativePushReady, setNativePushReady] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
@@ -45,17 +41,11 @@ export function NotificationBell() {
         if (!response.ok) return;
         const data = await response.json();
         setPushReady(Boolean(data.configured));
-        setOneSignalWebReady(Boolean(data.webConfigured));
-        setOneSignalAppId(data.oneSignalAppId ?? null);
         setNativePushReady(Boolean(data.nativeConfigured));
         setPushPublicKey(data.publicKey);
         setPushPrefs(data.preferences);
         const subscription = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
         setPushEnabled(Boolean(subscription));
-        if (data.oneSignalAppId && !window.WebToApk?.setOneSignalUser) {
-          const oneSignal = await initializeOneSignalWeb(data.oneSignalAppId);
-          setOneSignalEnabled(oneSignal.User.PushSubscription.optedIn);
-        }
       } catch { setPushReady(false); }
     })();
     const timer = window.setInterval(() => void refresh(), 30_000);
@@ -88,17 +78,6 @@ export function NotificationBell() {
       }
       setPushEnabled(false);
     } catch { setPushError("Could not disable notifications on this device."); }
-    finally { setPushBusy(false); }
-  }
-  async function enableOneSignalWeb() {
-    if (!oneSignalAppId) return;
-    setPushBusy(true); setPushError("");
-    try {
-      const oneSignal = await initializeOneSignalWeb(oneSignalAppId);
-      await oneSignal.Notifications.requestPermission();
-      setOneSignalEnabled(oneSignal.User.PushSubscription.optedIn);
-      if (!oneSignal.User.PushSubscription.optedIn) setPushError("Allow notifications in your browser settings to receive alerts.");
-    } catch (error) { setPushError(error instanceof Error ? error.message : "Could not enable browser notifications."); }
     finally { setPushBusy(false); }
   }
   async function updatePushPreference(field: keyof PushPrefs, value: boolean) {
@@ -137,7 +116,7 @@ export function NotificationBell() {
     </button>
     {open && <section className="notification-popover" style={popoverPosition ? { top: popoverPosition.top, right: popoverPosition.right, maxHeight: popoverPosition.maxHeight } : undefined} aria-label="Notifications">
       <header><div><strong>Notifications</strong><span>{unread ? `${unread} unread` : "You’re all caught up"}</span></div><div className="notification-actions">{unread > 0 && <button type="button" onClick={() => void markRead()} aria-label="Mark all as read" title="Mark all as read"><CheckCheck size={15}/></button>}<button type="button" onClick={() => setOpen(false)} aria-label="Close notifications"><X size={15}/></button></div></header>
-      <div className="push-settings"><div className="push-settings-top"><strong>Phone notifications</strong>{oneSignalWebReady ? <button type="button" disabled={pushBusy || oneSignalEnabled} onClick={() => void enableOneSignalWeb()}>{pushBusy ? "Working..." : oneSignalEnabled ? "Browser alerts enabled" : "Enable browser alerts"}</button> : pushReady ? <button type="button" disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>{pushBusy ? "Working..." : pushEnabled ? "Turn off web alerts" : "Enable web alerts"}</button> : <small>{nativePushReady ? "Android APK ready" : "Browser setup required"}</small>}</div>{pushError && <p role="status">{pushError}</p>}{pushReady && pushEnabled && <div className="push-pref-grid">{([["messagesEnabled", "Messages"], ["approvalsEnabled", "Approvals"], ["updatesEnabled", "Workspace updates"], ["showPreview", "Show message previews"]] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={pushPrefs[field]} onChange={event => void updatePushPreference(field, event.target.checked)}/>{label}</label>)}</div>}{oneSignalWebReady && <p>Browser alerts use OneSignal Web Push. On iPhone or iPad, add this site to the Home Screen before enabling notifications.</p>}{!oneSignalWebReady && !pushReady && nativePushReady && <p>Android alerts are configured. Browser alerts need OneSignal Web Push or VAPID setup too.</p>}{!oneSignalWebReady && !pushReady && !nativePushReady && <p>Enable OneSignal Web Push for this site, or configure VAPID for direct browser push.</p>}</div>
+      <div className="push-settings"><div className="push-settings-top"><strong>Phone notifications</strong>{pushReady ? <button type="button" disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>{pushBusy ? "Working..." : pushEnabled ? "Turn off browser alerts" : "Enable browser alerts"}</button> : <small>{nativePushReady ? "Android app alerts ready" : "Browser setup required"}</small>}</div>{pushError && <p role="status">{pushError}</p>}{pushReady && pushEnabled && <div className="push-pref-grid">{([["messagesEnabled", "Messages"], ["approvalsEnabled", "Approvals"], ["updatesEnabled", "Workspace updates"], ["showPreview", "Show message previews"]] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={pushPrefs[field]} onChange={event => void updatePushPreference(field, event.target.checked)}/>{label}</label>)}</div>}{pushReady && <p>Browser alerts use Web Push. On iPhone or iPad, add this site to the Home Screen before enabling notifications.</p>}{!pushReady && nativePushReady && <p>Android app alerts use OneSignal. Configure VAPID keys to enable browser alerts too.</p>}{!pushReady && !nativePushReady && <p>Configure VAPID for browser alerts. OneSignal can be configured separately for the Android app.</p>}</div>
       <div className="notification-list">{items.length ? items.map(item => <a key={item.id} href={item.href ?? undefined} className={`notification-item ${item.readAt ? "" : "unread"}`} onClick={() => { if (!item.readAt) void markRead(item.id); setOpen(false); }}>
         <span className="notification-dot"/><span><strong>{item.title}</strong><small>{item.message}</small><time>{new Date(item.createdAt).toLocaleString()}</time></span>
       </a>) : <p className="notification-empty">{loaded ? "No notifications yet." : "Loading notifications…"}</p>}</div>

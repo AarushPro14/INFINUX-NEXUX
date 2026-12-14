@@ -26,10 +26,25 @@ export async function createNotifications(userIds: string[], input: {
   const uniqueIds = [...new Set(userIds)];
   if (!uniqueIds.length) return;
   const category = input.category ?? "GENERAL";
-  const { replyToId, workMessageId, ...notificationData } = input;
-  await prisma.notification.createMany({ data: uniqueIds.map(userId => ({ userId, ...notificationData, category, workMessageId })) });
-  await Promise.allSettled(uniqueIds.map(userId => sendPushToUser(userId, {
-    title: input.title, body: input.message, href: input.href ?? "/continue", category, replyToId,
+  const notifications = await Promise.all(uniqueIds.map(userId =>
+    prisma.notification.create({
+      data: {
+        userId,
+        title: input.title,
+        message: input.message,
+        href: input.href ?? "/continue",
+        category,
+        workMessageId: input.workMessageId,
+      },
+    }),
+  ));
+  await Promise.allSettled(notifications.map(notification => sendPushToUser(notification.userId, {
+    title: input.title,
+    body: input.message,
+    href: input.href ?? "/continue",
+    category,
+    notificationId: notification.id,
+    replyToId: input.replyToId,
   })));
 }
 
@@ -78,9 +93,12 @@ async function sendOneSignalPush(userId: string, payload: {
   if (!appId || !restApiKey) return;
   const baseUrl = process.env.APP_URL ?? process.env.NEXTAUTH_URL ?? "https://infinux-nexux.vercel.app";
   const target = new URL(payload.href, baseUrl).toString();
-  const replyUrl = payload.category === "MESSAGE" && payload.replyToId
-    ? new URL(`${payload.href}&replyTo=${encodeURIComponent(payload.replyToId)}&reply=1`, baseUrl).toString()
-    : target;
+  const replyDestination = new URL(payload.href, baseUrl);
+  if (payload.category === "MESSAGE" && payload.replyToId) {
+    replyDestination.searchParams.set("replyTo", payload.replyToId);
+    replyDestination.searchParams.set("reply", "1");
+  }
+  const replyUrl = replyDestination.toString();
   try {
     const response = await fetch("https://api.onesignal.com/notifications?c=push", {
       method: "POST",
@@ -93,7 +111,7 @@ async function sendOneSignalPush(userId: string, payload: {
         contents: { en: payload.body },
         url: replyUrl,
         data: { category: payload.category, notificationId: payload.notificationId, replyToId: payload.replyToId, url: target },
-        ...(payload.category === "MESSAGE" ? { buttons: [{ id: "reply", text: "Reply" }] } : {}),
+        ...(payload.category === "MESSAGE" ? { buttons: [{ id: `reply-${payload.replyToId ?? payload.notificationId}`, text: "Reply" }] } : {}),
       }),
     });
     if (!response.ok) console.error(`OneSignal push delivery failed with status ${response.status}.`);

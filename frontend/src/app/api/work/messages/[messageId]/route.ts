@@ -13,8 +13,10 @@ function attachmentId(body: string, companyId: string, sessionId: string) {
   try {
     const item = JSON.parse(body) as { path?: unknown; url?: unknown };
     const id = typeof item.path === "string" ? item.path.split("/").at(-1) ?? "" : "";
-    const url = typeof item.url === "string" ? new URL(item.url) : null;
-    if (typeof item.path !== "string" || !item.path.startsWith(`${companyId}/${sessionId}/`) || !/^[A-Za-z0-9_-]+$/.test(id) || !url || url.protocol !== "https:" || url.hostname !== "drive.google.com" || url.searchParams.get("id") !== id) return null;
+    const url = typeof item.url === "string" ? new URL(item.url, "https://local.invalid") : null;
+    const driveUrl = url?.protocol === "https:" && url.hostname === "drive.google.com" && url.searchParams.get("id") === id;
+    const audioUrl = url?.origin === "https://local.invalid" && url.pathname === "/api/work/media" && url.searchParams.get("sessionId") === sessionId && url.searchParams.get("fileId") === id;
+    if (typeof item.path !== "string" || !item.path.startsWith(`${companyId}/${sessionId}/`) || !/^[A-Za-z0-9_-]+$/.test(id) || (!driveUrl && !audioUrl)) return null;
     return id;
   } catch { return null; }
 }
