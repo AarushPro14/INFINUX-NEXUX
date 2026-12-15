@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceUser } from "@/lib/server-session";
@@ -131,16 +131,16 @@ export async function PUT(request: Request) {
     if (!original) return fail("The message you are replying to is no longer available.", 404);
   }
   const message = await prisma.workMessage.create({ data: { sessionId, authorId: user.id, authorName: user.name ?? "Team member", body: text, kind, replyToId }, include: { replyTo: { select: { id: true, authorName: true, body: true } } } });
-  let driveSynced = true;
-  let driveError: string | undefined;
-  try { await syncWorkSessionToDrive(session.id); }
-  catch (error) { driveSynced = false; driveError = error instanceof Error ? error.message : "Google Drive could not sync this chat."; }
+  after(async () => {
+    try { await syncWorkSessionToDrive(session.id); }
+    catch (error) { console.error("Work chat archive sync failed.", error); }
+  });
   const recipientIds = session.members.map(member => member.userId).filter(id => id !== user.id);
   if (recipientIds.length) await prisma.workMessageReceipt.createMany({ data: recipientIds.map(userId => ({ messageId: message.id, userId })) });
   const snippet = kind === "TEXT" ? text : kind === "AUDIO" ? "Sent a voice message" : kind === "FILE" ? "Shared an attachment" : "Sent a message";
   const messageHref = `/work?sessionId=${encodeURIComponent(session.id)}&replyTo=${encodeURIComponent(message.id)}&reply=1`;
   await createNotifications(recipientIds, { title: `${user.name ?? "Team member"} sent a message`, message: snippet.slice(0, 180), href: messageHref, category: "MESSAGE", replyToId: message.id, workMessageId: message.id });
-  return NextResponse.json({ message, driveSynced, ...(driveError ? { driveError } : {}) }, { status: 201 });
+  return NextResponse.json({ message, driveSyncScheduled: true }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function DELETE(request: Request) {

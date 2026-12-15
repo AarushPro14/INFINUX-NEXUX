@@ -2,20 +2,46 @@
 self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() ?? "" }; }
+  const quickReplies = Array.isArray(data.quickReplies)
+    ? data.quickReplies.filter(reply => typeof reply === "string" && reply.trim()).slice(0, 2)
+    : [];
   const options = {
     body: data.body || "Open NEXUX to see what needs your attention.",
     icon: "/app-icon-192.png",
     badge: "/app-icon-192.png",
     tag: data.notificationId || `${data.category || "nexux"}-${Date.now()}`,
     renotify: true,
-    data: { href: data.href || "/continue", category: data.category, notificationId: data.notificationId, replyToId: data.replyToId },
-    actions: Array.isArray(data.actions) ? data.actions : [],
+    data: { href: data.href || "/continue", category: data.category, notificationId: data.notificationId, replyToId: data.replyToId, quickReplies },
+    actions: quickReplies.map((reply, index) => ({ action: `quick-reply-${index}`, title: reply.length > 20 ? `${reply.slice(0, 17)}…` : reply })),
   };
   event.waitUntil(self.registration.showNotification(data.title || "INFINUX NEXUX", options));
 });
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  const quickReplyIndex = event.action.startsWith("quick-reply-")
+    ? Number(event.action.slice("quick-reply-".length))
+    : -1;
+  if (quickReplyIndex >= 0 && event.notification.data?.category === "MESSAGE") {
+    const reply = event.notification.data.quickReplies?.[quickReplyIndex];
+    event.waitUntil((async () => {
+      if (!reply || !event.notification.data?.replyToId) return;
+      const response = await fetch("/api/work/notification-reply", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ replyToId: event.notification.data.replyToId, body: reply }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        await self.registration.showNotification("Reply not sent", {
+          body: "Open INFINUX NEXUX and try sending your reply again.",
+          icon: "/app-icon-192.png",
+          data: { href: event.notification.data.href || "/continue" },
+        });
+      }
+    })());
+    return;
+  }
   const href = new URL(event.notification.data?.href || "/continue", self.location.origin);
   if (event.action === "reply" && event.notification.data?.category === "MESSAGE") {
     href.searchParams.set("reply", "1");

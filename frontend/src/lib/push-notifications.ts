@@ -1,4 +1,5 @@
 import * as webpush from "web-push";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export type NotificationCategory = "MESSAGE" | "APPROVAL" | "UPDATE" | "GENERAL";
@@ -38,14 +39,16 @@ export async function createNotifications(userIds: string[], input: {
       },
     }),
   ));
-  await Promise.allSettled(notifications.map(notification => sendPushToUser(notification.userId, {
-    title: input.title,
-    body: input.message,
-    href: input.href ?? "/continue",
-    category,
-    notificationId: notification.id,
-    replyToId: input.replyToId,
-  })));
+  after(async () => {
+    await Promise.allSettled(notifications.map(notification => sendPushToUser(notification.userId, {
+      title: input.title,
+      body: input.message,
+      href: input.href ?? "/continue",
+      category,
+      notificationId: notification.id,
+      replyToId: input.replyToId,
+    })));
+  });
 }
 
 async function sendPushToUser(userId: string, payload: {
@@ -62,6 +65,9 @@ async function sendPushToUser(userId: string, payload: {
     const subscriptions = await prisma.pushSubscription.findMany({ where: { userId, ...filter } });
     if (subscriptions.length) {
       webpush.setVapidDetails(subject, publicKey, privateKey);
+      const quickReplies = payload.category === "MESSAGE" && payload.replyToId
+        ? (await prisma.workQuickReply.findUnique({ where: { userId }, select: { replies: true } }))?.replies.slice(0, 2) ?? []
+        : [];
       deliveries.push(...subscriptions.map(async item => {
         const body = JSON.stringify({
           title: payload.title,
@@ -70,7 +76,7 @@ async function sendPushToUser(userId: string, payload: {
           category: payload.category,
           notificationId: payload.notificationId,
           replyToId: payload.replyToId,
-          actions: payload.category === "MESSAGE" ? [{ action: "reply", title: "Reply" }] : [],
+          quickReplies,
         });
         try {
           await webpush.sendNotification({ endpoint: item.endpoint, keys: { p256dh: item.p256dh, auth: item.auth } }, body, { TTL: 60 * 60 * 24, urgency: "high" });

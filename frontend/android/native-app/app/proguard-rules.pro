@@ -1,0 +1,2 @@
+-keep class com.aarushiinfotech.infinuxnexux.notifications.NexuxNotificationServiceExtension { *; }
+-keep class com.aarushiinfotech.infinuxnexux.notifications.NotificationReplyReceiver { *; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Download, Plus, Trash2, X } from "lucide-react";
 
 type RecordItem = { id: string; userId: string; name: string; email: string; date: string; status: "PRESENT" | "ABSENT" };
 type Holiday = { id: string; date: string; name: string };
@@ -64,6 +64,12 @@ export default function AttendanceCalendar({ role }: { role: "OWNER" | "STAFF" }
   const presentCount = (data?.records ?? []).filter(item => item.status === "PRESENT" && (role === "STAFF" || item.userId === staffId)).length;
   const absentCount = (data?.records ?? []).filter(item => item.status === "ABSENT" && (role === "STAFF" || item.userId === staffId)).length;
 
+  function downloadReport() {
+    const query = new URLSearchParams({ month });
+    if (role === "OWNER" && staffId) query.set("staffId", staffId);
+    window.location.assign(`/api/attendance/export?${query.toString()}`);
+  }
+
   async function submit(status: "PRESENT" | "ABSENT") {
     setBusy(true); setMessage("");
     try {
@@ -93,7 +99,7 @@ export default function AttendanceCalendar({ role }: { role: "OWNER" | "STAFF" }
   }
 
   return <section className="attendance-panel" aria-label={role === "STAFF" ? "My attendance" : "Staff attendance"}>
-    <div className="attendance-heading"><div><div className="page-kicker">{role === "STAFF" ? "MY ATTENDANCE" : "TEAM RECORDS"}</div><h2>{role === "STAFF" ? "Attendance calendar" : "Staff attendance"}</h2><p>{role === "STAFF" ? "Mark today once. Submitted attendance can’t be changed." : "Review staff records and set company holidays."}</p></div><div className="attendance-counts"><span className="attendance-count present-count"><strong>{presentCount}</strong> Present</span><span className="attendance-count absent-count"><strong>{absentCount}</strong> Absent</span></div></div>
+    <div className="attendance-heading"><div><div className="page-kicker">{role === "STAFF" ? "MY ATTENDANCE" : "TEAM RECORDS"}</div><h2>{role === "STAFF" ? "Attendance calendar" : "Staff attendance"}</h2><p>{role === "STAFF" ? "Mark today once. Submitted attendance can’t be changed." : "Review staff records and set company holidays."}</p></div><div className="attendance-heading-actions">{data && <button type="button" className="attendance-export-button" onClick={downloadReport}><Download size={15}/> Download Excel</button>}<div className="attendance-counts"><span className="attendance-count present-count"><strong>{presentCount}</strong> Present</span><span className="attendance-count absent-count"><strong>{absentCount}</strong> Absent</span></div></div></div>
 
     {role === "OWNER" && <div className="attendance-admin-tools"><label>Staff member<select value={staffId} onChange={event => setStaffId(event.target.value)}><option value="">All staff</option>{(data?.staff ?? []).map(person => <option key={person.id} value={person.id}>{person.name ?? person.email}</option>)}</select></label><form className="attendance-holiday-form" onSubmit={addHoliday}><label>Holiday date<input type="date" required value={holidayDate} onChange={event => setHolidayDate(event.target.value)}/></label><label>Holiday name<input maxLength={80} value={holidayName} onChange={event => setHolidayName(event.target.value)} placeholder="Optional"/></label><button type="submit" disabled={busy}><Plus size={15}/> Add holiday</button></form></div>}
 

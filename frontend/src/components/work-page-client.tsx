@@ -58,26 +58,46 @@ export default function WorkPageClient({ user, company, staff }: Props) {
   const audioParts = useRef<BlobPart[]>([]);
   const recordingStartedAt = useRef(0);
   const activeSpeech = useRef<SpeechRecognizer | null>(null);
+  const refreshSequence = useRef(0);
   const workspace = workspaces.find(w => w.id === selectedWorkspace) ?? workspaces[0];
   const activeSession = workspace?.sessions.find(s => s.id === selectedSession) ?? workspace?.sessions[0];
   const forwardableSessions = workspaces.flatMap(item => item.sessions.map(session => ({ ...session, workspaceName: item.name })));
   useEffect(() => () => { activeSpeech.current?.stop(); const current = recorder.current; if (current?.state === "recording") { current.onstop = null; current.ondataavailable = null; current.stream.getTracks().forEach(track => track.stop()); current.stop(); } }, []);
 
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     try {
       const canReadActiveSession = activeSession && (mobileChat || window.matchMedia("(min-width: 681px)").matches);
       const query = canReadActiveSession ? `?readSessionId=${encodeURIComponent(activeSession.id)}` : "";
       const response = await fetch(`/api/work${query}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load your workspaces.");
       const data = await response.json() as { workspaces: Workspace[] };
+      if (sequence !== refreshSequence.current) return;
       setWorkspaces(data.workspaces);
       setSelectedWorkspace(current => data.workspaces.some(w => w.id === current) ? current : data.workspaces[0]?.id ?? "");
       setSelectedSession(current => data.workspaces.some(w => w.sessions.some(s => s.id === current)) ? current : data.workspaces[0]?.sessions[0]?.id ?? "");
       setNotice("");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not load workspaces."); }
-    finally { setLoading(false); }
+    } catch (error) { if (sequence === refreshSequence.current) setNotice(error instanceof Error ? error.message : "Could not load workspaces."); }
+    finally { if (sequence === refreshSequence.current) setLoading(false); }
   }, [activeSession?.id, mobileChat]);
-  useEffect(() => { const initial = window.setTimeout(() => void refresh(), 0); const id = window.setInterval(() => void refresh(), 5000); return () => { window.clearTimeout(initial); window.clearInterval(id); }; }, [refresh]);
+  useEffect(() => {
+    const initial = window.setTimeout(() => void refresh(), 0);
+    let pollTimer = 0;
+    let stopped = false;
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(async () => {
+        if (stopped) return;
+        if (document.visibilityState === "visible") await refresh();
+        schedulePoll();
+      }, 2000);
+    };
+    schedulePoll();
+    const refreshWhenActive = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("focus", refreshWhenActive);
+    document.addEventListener("visibilitychange", refreshWhenActive);
+    window.addEventListener("online", refreshWhenActive);
+    return () => { stopped = true; window.clearTimeout(initial); window.clearTimeout(pollTimer); window.removeEventListener("focus", refreshWhenActive); document.removeEventListener("visibilitychange", refreshWhenActive); window.removeEventListener("online", refreshWhenActive); };
+  }, [refresh]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("sessionId");
@@ -129,8 +149,26 @@ export default function WorkPageClient({ user, company, staff }: Props) {
   }
   async function sendMessage(text = composer, kind = "TEXT") {
     if (!activeSession || !text.trim()) return false;
-    try { const result = await request("/api/work", "PUT", { sessionId: activeSession.id, body: text.trim(), kind, ...(replyingTo ? { replyToId: replyingTo.id } : {}) }) as { driveSynced?: boolean; driveError?: string }; setComposer(""); setReplyingTo(null); await refresh(); if (result.driveSynced === false) setNotice(`Message sent, but the Drive chat archive did not sync: ${result.driveError ?? "Reconnect the organization Drive."}`); return true; }
-    catch (error) { setNotice(error instanceof Error ? error.message : "Message could not be sent."); return false; }
+    const sessionId = activeSession.id;
+    const body = text.trim();
+    const reply = replyingTo;
+    const temporaryId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const optimistic: Message = { id: temporaryId, authorId: user.id, authorName: user.name, authorImage: user.image, body, kind, createdAt: new Date().toISOString(), replyTo: reply ? { id: reply.id, authorName: reply.authorName, body: reply.body } : null, recipientCount: Math.max(0, activeSession.members.length - 1), deliveredCount: 0, readCount: 0 };
+    setWorkspaces(current => current.map(item => ({ ...item, sessions: item.sessions.map(session => session.id === sessionId ? { ...session, messages: [...session.messages, optimistic] } : session) })));
+    setComposer(""); setReplyingTo(null);
+    try {
+      const result = await request("/api/work", "PUT", { sessionId, body, kind, ...(reply ? { replyToId: reply.id } : {}) }) as { message: Message };
+      const confirmed: Message = { ...result.message, authorImage: user.image, recipientCount: optimistic.recipientCount, deliveredCount: 0, readCount: 0 };
+      setWorkspaces(current => current.map(item => ({ ...item, sessions: item.sessions.map(session => session.id === sessionId ? { ...session, messages: session.messages.map(message => message.id === temporaryId ? confirmed : message) } : session) })));
+      void refresh();
+      return true;
+    } catch (error) {
+      setWorkspaces(current => current.map(item => ({ ...item, sessions: item.sessions.map(session => session.id === sessionId ? { ...session, messages: session.messages.filter(message => message.id !== temporaryId) } : session) })));
+      setComposer(current => current || body);
+      setReplyingTo(reply);
+      setNotice(error instanceof Error ? error.message : "Message could not be sent.");
+      return false;
+    }
   }
   async function uploadAttachment(file: File | Blob, sessionId: string, fileName?: string, kind?: "FILE" | "AUDIO") {
     const name = fileName ?? (file instanceof File ? file.name : "voice-message.webm");

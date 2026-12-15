@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def appId = providers.gradleProperty('ONESIGNAL_APP_ID')
+    .orElse(providers.environmentVariable('ONESIGNAL_APP_ID'))
+    .getOrElse('')
+
+if (!appId) {
+    def envFile = rootProject.file('../../.env.local')
+    if (envFile.exists()) {
+        def match = envFile.readLines().findResult { line ->
+            def parsed = line =~ /^\s*ONESIGNAL_APP_ID\s*=\s*["']?([^"'\s#]+).*/
+            parsed.find() ? parsed.group(1) : null
+        }
+        appId = match ?: ''
+    }
+}
+if (!(appId ==~ /^[0-9a-fA-F-]{36}$/)) appId = ''
+
+android {
+    namespace 'com.aarushiinfotech.infinuxnexux'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.aarushiinfotech.infinuxnexux'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        buildConfigField 'String', 'ONESIGNAL_APP_ID', '"' + appId + '"'
+        buildConfigField 'String', 'APP_BASE_URL', '"https://infinux-nexux.vercel.app"'
+    }
+
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.16.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.onesignal:OneSignal:5.11.1'
+}
+
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}

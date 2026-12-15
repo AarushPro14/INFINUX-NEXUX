@@ -35,11 +35,16 @@ export function NotificationBell() {
     void refresh();
     void (async () => {
       try {
-        if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
-        await navigator.serviceWorker.register("/sw.js");
         const response = await fetch("/api/push", { cache: "no-store" });
         if (!response.ok) return;
         const data = await response.json();
+        if (window.NexuxNative) {
+          setPushReady(false);
+          setNativePushReady(Boolean(data.nativeConfigured));
+          return;
+        }
+        if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+        await navigator.serviceWorker.register("/sw.js");
         setPushReady(Boolean(data.configured));
         setNativePushReady(Boolean(data.nativeConfigured));
         setPushPublicKey(data.publicKey);

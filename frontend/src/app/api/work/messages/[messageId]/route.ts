@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceUser } from "@/lib/server-session";
 import { deleteGoogleDriveFiles, renameGoogleDriveFile } from "@/lib/google-drive";
@@ -93,8 +93,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ messa
       data: { body: updatedBody, editedAt: now },
     });
     if (!result.count) return jsonError("The message is no longer editable.", 409);
-    const driveSynced = await syncArchive(message.sessionId);
-    return NextResponse.json({ ok: true, editedAt: now, driveSynced });
+    after(async () => { await syncArchive(message.sessionId); });
+    return NextResponse.json({ ok: true, editedAt: now, driveSyncScheduled: true });
   }
 
   if (action === "delete-for-everyone") {
@@ -116,8 +116,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ messa
     });
     if (!result.count) return jsonError("The message is no longer eligible for deletion.", 409);
     await prisma.notification.deleteMany({ where: { workMessageId: messageId } });
-    const driveSynced = await syncArchive(message.sessionId);
-    return NextResponse.json({ ok: true, driveSynced });
+    after(async () => { await syncArchive(message.sessionId); });
+    return NextResponse.json({ ok: true, driveSyncScheduled: true });
   }
 
   return jsonError("Unknown message action.");
