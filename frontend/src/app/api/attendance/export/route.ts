@@ -25,7 +25,7 @@ const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 export async function GET(request: Request) {
   const session = await requireWorkspaceUser();
   const user = await prisma.user.findUnique({ where: { id: session.id }, select: { id: true, role: true, status: true, companyId: true, company: { select: { name: true } } } });
-  if (!user || user.status !== "ACTIVE" || !user.companyId || !["OWNER", "STAFF"].includes(user.role)) return NextResponse.json({ error: "Active workspace access required." }, { status: 403 });
+  if (!user || user.status !== "ACTIVE" || !user.companyId || !user.company || !["OWNER", "STAFF"].includes(user.role)) return NextResponse.json({ error: "Active workspace access required." }, { status: 403 });
 
   const params = new URL(request.url).searchParams;
   const month = params.get("month") ?? "";
