@@ -20,7 +20,7 @@ export function applyAppearance(p: Preferences) {
     infixo: "'Infixo Lines', Arial, sans-serif", arial: "Arial, Helvetica, sans-serif", georgia: "Georgia, serif", monospace: "ui-monospace, monospace",
     inter: "Inter, Arial, sans-serif", "open-sans": "'Open Sans', Arial, sans-serif", "dm-sans": "'DM Sans', Arial, sans-serif", "plus-jakarta": "'Plus Jakarta Sans', Arial, sans-serif", "space-grotesk": "'Space Grotesk', Arial, sans-serif",
     "ibm-plex-mono": "'IBM Plex Mono', monospace", "jetbrains-mono": "'JetBrains Mono', monospace", "source-code-pro": "'Source Code Pro', monospace", "roboto-mono": "'Roboto Mono', monospace", "cascadia-code": "'Cascadia Code', monospace", courier: "'Courier New', monospace",
-    times: "'Times New Roman', serif", verdana: "Verdana, sans-serif", tahoma: "Tahoma, sans-serif", system-ui: "system-ui, sans-serif",
+    times: "'Times New Roman', serif", verdana: "Verdana, sans-serif", tahoma: "Tahoma, sans-serif", "system-ui": "system-ui, sans-serif",
   };
   const hostedFamily = hostedFonts[p.font ?? ""];
   if (hostedFamily) {
