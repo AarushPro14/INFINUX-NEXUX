@@ -1,18 +1,26 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Check, Save, Unplug } from "lucide-react";
+import { Bell, Check, CheckSquare, LayoutDashboard, MessageSquareText, Save, Unplug, UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { applyAppearance } from "@/components/appearance-provider";
 
 const MAX_IMAGE_BYTES = 41_943_040;
 
-type Prefs = { theme: string; layout: string; font: string; weight: string; italic: string; emphasis: string; avatarBorder: string; speechInput: string };
+type Prefs = { theme: string; layout: string; font: string; weight: string; italic: string; emphasis: string; avatarBorder: string; speechInput: string; miniPhoneLayout: string };
 const fonts = ["infixo","arial","georgia","monospace","inter","roboto","open-sans","lato","poppins","montserrat","nunito","raleway","ubuntu","rubik","work-sans","dm-sans","manrope","outfit","plus-jakarta","inter-tight","source-sans","pt-sans","fira-sans","quicksand","mulish","karla","archivo","barlow","lexend","urbanist","figtree","space-grotesk","ibm-plex-sans","ibm-plex-mono","jetbrains-mono","source-code-pro","roboto-mono","inconsolata","cascadia-code","courier","serif","times","palatino","baskerville","garamond","playfair","merriweather","lora","libre-baskerville","cormorant","spectral","bitter","dm-serif","crimson-pro","oswald","anton","bebas","teko","barlow-condensed","archivo-black","display","system-ui","system-rounded","trebuchet","verdana","tahoma","lucida","comic","cursive","fantasy","optima","avenir"];
 const themes = ["system","dark","light","midnight","forest","sunset","ocean","rose","lavender","ember","arctic","emerald","cyber","copper","sakura","nebula","mono","sand","aurora","crimson","mint","solar"];
 const borders = ["none","glow","orbit","dashed","gold","rose","fire","ice","rainbow","pulse","double","neon","leaf","prism"];
-const defaults: Prefs = { theme: "system", layout: "comfortable", font: "infixo", weight: "normal", italic: "normal", emphasis: "none", avatarBorder: "none", speechInput: "off" };
+const defaults: Prefs = { theme: "system", layout: "comfortable", font: "infixo", weight: "normal", italic: "normal", emphasis: "none", avatarBorder: "none", speechInput: "off", miniPhoneLayout: "daily" };
+const miniPhoneLayouts = [
+  { id: "daily", name: "Daily Brief", purpose: "A quick view of your next task and latest alert.", icon: LayoutDashboard },
+  { id: "messages", name: "Message Desk", purpose: "Latest session message with a shortcut to open the conversation.", icon: MessageSquareText },
+  { id: "tasks", name: "Task Focus", purpose: "Upcoming work at the top, with a direct shortcut to your task list.", icon: CheckSquare },
+  { id: "notifications", name: "Alert Stream", purpose: "Recent notifications first, with a shortcut to the linked item.", icon: Bell },
+  { id: "sessions", name: "Session Pulse", purpose: "Latest session message and a one-tap conversation shortcut.", icon: MessageSquareText },
+  { id: "team", name: "Team Pulse", purpose: "A compact count of upcoming work and recent alerts.", icon: UsersRound },
+];
 export default function ProfileSettingsForm({ initialName, initialImage, canConnectDrive, driveConnected, initialPreferences }: { initialName: string; initialImage: string; canConnectDrive: boolean; driveConnected: boolean; initialPreferences: Partial<Prefs> }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
@@ -30,7 +38,7 @@ export default function ProfileSettingsForm({ initialName, initialImage, canConn
   }
   async function savePreferences() {
     setSavingPreferences(true); setError(""); setNotice("");
-    try { const response = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferences }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error ?? "Unable to save customization."); setNotice("Your customization has been saved."); window.dispatchEvent(new CustomEvent("nexux-appearance", { detail: preferences })); }
+    try { const response = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferences }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error ?? "Unable to save customization."); setNotice("Your customization has been saved."); window.dispatchEvent(new CustomEvent("nexux-appearance", { detail: preferences })); window.NexuxNative?.refreshWorkspaceWidget?.(); }
     catch (e) { setError(e instanceof Error ? e.message : "Unable to save customization."); }
     finally { setSavingPreferences(false); }
   }
@@ -94,6 +102,16 @@ export default function ProfileSettingsForm({ initialName, initialImage, canConn
     <section className="customize-panel" aria-label="Customize appearance">
       <div className="customize-heading"><div><div className="page-kicker">PERSONALIZE</div><strong>Customize workspace</strong><small>Saved to your account and shared across your signed-in devices.</small></div><button type="button" className="secondary-button customize-toggle" aria-expanded={customizing} onClick={() => setCustomizing(v => !v)}>{customizing ? "Close" : "Customize"}</button></div>
       {customizing && <div className="customize-grid">
+        <section className="mini-phone-settings" aria-labelledby="mini-phone-title">
+          <div className="mini-phone-heading"><strong id="mini-phone-title">Mini Phone Layouts</strong><small>Choose the compact home screen widget view for your phone.</small></div>
+          <div className="mini-phone-options" role="group" aria-label="Mini Phone Layouts">
+            {miniPhoneLayouts.map(({ id, name, purpose, icon: Icon }) => <button key={id} type="button" className={`mini-phone-option ${preferences.miniPhoneLayout === id ? "selected" : ""}`} aria-pressed={preferences.miniPhoneLayout === id} onClick={() => changePreference("miniPhoneLayout", id)}>
+              <span className="mini-phone-option-title"><Icon size={15}/><strong>{name}</strong>{preferences.miniPhoneLayout === id && <Check size={14}/>}</span>
+              <small>{purpose}</small>
+            </button>)}
+          </div>
+          <small>Save customization to sync this choice to the Android home screen widget.</small>
+        </section>
         <label>Theme<select value={preferences.theme} onChange={e => changePreference("theme", e.target.value)}>{themes.map(value => <option key={value} value={value}>{value === "system" ? "Default" : value.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</option>)}</select><small>22 color themes</small></label>
         <label>Page layout<select value={preferences.layout} onChange={e => changePreference("layout", e.target.value)}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
         <label>Text font<select value={preferences.font} onChange={e => changePreference("font", e.target.value)}>{fonts.map(value => <option key={value} value={value}>{value === "infixo" ? "Infixo Lines (default)" : value.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</option>)}</select><small>70+ font family choices with local system fallbacks</small></label>
